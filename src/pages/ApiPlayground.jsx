@@ -38,12 +38,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  API_DOCS_BASE_URL,
   getPlaygroundFetchBaseUrl,
-  PLAYGROUND_TESTNET_BASE_URL,
   playgroundEndpointGroups,
 } from "@/config/apiEndpoints";
 
-/** Shared demo data so quick picks tell a single coherent story: register -> claim -> resolve -> proof. */
+/** Shared demo data so quick picks tell a single story: register, verify, resolve, search. */
 const PLAYGROUND_DEMO = {
   address: "8s29XUK8Do7QWt2MHfPdd1gDSta6db4c3bQrxP1YdJNfXpL3WPzTT5",
   name: "nns.nock",
@@ -52,7 +52,7 @@ const PLAYGROUND_DEMO = {
 
 const QUICK_SCENARIOS = [
   {
-    id: "dev-register",
+    id: "register",
     label: "Register a new name",
     query: {},
     getBody: () => ({
@@ -61,28 +61,24 @@ const QUICK_SCENARIOS = [
     }),
   },
   {
-    id: "dev-claim",
-    label: "Claim (confirm payment)",
+    id: "verify",
+    label: "Verify the payment",
     query: {},
     getBody: () => ({
       address: PLAYGROUND_DEMO.address,
       name: PLAYGROUND_DEMO.name,
-      txHash: PLAYGROUND_DEMO.txHash,
     }),
   },
   {
-    id: "dev-resolve",
+    id: "resolve",
     label: "Resolve the name",
     query: { name: PLAYGROUND_DEMO.name, address: "" },
     getBody: null,
   },
   {
-    id: "dev-proof",
-    label: "Merkle proof",
-    query: {
-      name: PLAYGROUND_DEMO.name,
-      address: PLAYGROUND_DEMO.address,
-    },
+    id: "search",
+    label: "Search the name",
+    query: { name: PLAYGROUND_DEMO.name, address: "" },
     getBody: null,
   },
 ];
@@ -162,7 +158,7 @@ function buildInitialQuery(query = []) {
 }
 
 function buildPlaygroundUrls(endpointPath, queryValues) {
-  const uPublic = new URL(joinUrl(PLAYGROUND_TESTNET_BASE_URL, endpointPath));
+  const uPublic = new URL(joinUrl(API_DOCS_BASE_URL, endpointPath));
   const fetchBase = getPlaygroundFetchBaseUrl();
   const uRequest = import.meta.env.DEV
     ? new URL(joinUrl(fetchBase, endpointPath), window.location.origin)
@@ -279,7 +275,7 @@ export default function ApiPlayground() {
 
   const { publicUrl, requestUrl } = useMemo(() => {
     if (!endpoint) {
-      const fallback = new URL(PLAYGROUND_TESTNET_BASE_URL);
+      const fallback = new URL(API_DOCS_BASE_URL);
       return { publicUrl: fallback, requestUrl: fallback };
     }
     return buildPlaygroundUrls(endpoint.path, queryValues);
@@ -287,16 +283,15 @@ export default function ApiPlayground() {
 
   if (!endpoint) return null;
 
-  const anchorTipHeight = networkStatus?.anchor?.tip_height;
-  const followerChainTipHeight = networkStatus?.follower?.chain_tip_height;
-  const blocksBehindRaw =
-    anchorTipHeight != null && followerChainTipHeight != null
-      ? Number(followerChainTipHeight) - Number(anchorTipHeight)
-      : null;
-  const blocksBehind = Number.isFinite(blocksBehindRaw) ? blocksBehindRaw : null;
-  const registeredCount = networkStatus?.registered_count;
-  const pendingCount = networkStatus?.pending_count;
-  const namesCount = networkStatus?.names_count;
+  const registeredCount = networkStatus?.size;
+  const logLength = networkStatus?.log_length;
+  const finalityDepth = networkStatus?.finality_depth;
+  const admission =
+    networkStatus?.admission == null
+      ? null
+      : networkStatus.admission
+        ? "yes"
+        : "no";
 
   const onEndpointChange = (nextId) => {
     const nextEndpoint =
@@ -431,7 +426,7 @@ console.log(data);`;
               <img src={logoMark} alt="NNS" className="h-10 w-auto object-contain" />
               <span className="text-xl font-bold web3-gradient-text">Playground</span>
               <Badge variant="secondary" className="text-xs">
-                Testnet
+                api.nns.id
               </Badge>
             </Link>
 
@@ -460,10 +455,10 @@ console.log(data);`;
             <CardContent className="p-5 space-y-3">
               <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground font-medium">
                 <FlaskConical className="h-3 w-3" />
-                Active testnet base URL
+                API base URL
               </div>
               <div className="font-mono text-sm md:text-base break-all">
-                {PLAYGROUND_TESTNET_BASE_URL}
+                {API_DOCS_BASE_URL}
               </div>
 
               <Separator className="my-4" />
@@ -498,33 +493,33 @@ console.log(data);`;
               )}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
                 <NetworkStat
-                  label="Anchor tip height"
-                  value={anchorTipHeight}
-                  loading={networkStatusLoading}
-                />
-                <NetworkStat
-                  label="Follower chain tip height"
-                  value={followerChainTipHeight}
-                  loading={networkStatusLoading}
-                />
-                <NetworkStat
-                  label="Blocks Back"
-                  value={blocksBehind}
-                  loading={networkStatusLoading}
-                />
-                <NetworkStat
                   label="Registered"
                   value={registeredCount}
                   loading={networkStatusLoading}
                 />
                 <NetworkStat
-                  label="Pending"
-                  value={pendingCount}
+                  label="Log length"
+                  value={logLength}
                   loading={networkStatusLoading}
                 />
                 <NetworkStat
-                  label="Names (total)"
-                  value={namesCount}
+                  label="Finality depth"
+                  value={finalityDepth}
+                  loading={networkStatusLoading}
+                />
+                <NetworkStat
+                  label="Admission"
+                  value={admission}
+                  loading={networkStatusLoading}
+                />
+                <NetworkStat
+                  label="Root"
+                  value={networkStatus?.root}
+                  loading={networkStatusLoading}
+                />
+                <NetworkStat
+                  label="Treasury"
+                  value={networkStatus?.treasury}
                   loading={networkStatusLoading}
                 />
               </div>
@@ -665,7 +660,7 @@ console.log(data);`;
                     <AlertTriangle className="h-4 w-4 text-destructive" />
                     <AlertTitle>Mutating endpoint</AlertTitle>
                     <AlertDescription>
-                      This request may create or mutate testnet state. A confirmation prompt appears before sending.
+                      This request may reserve or register a name. A confirmation prompt appears before sending.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -697,7 +692,7 @@ console.log(data);`;
                   </div>
                   {import.meta.env.DEV && (
                     <p className="text-[11px] text-muted-foreground">
-                      Same call against testnet directly:{" "}
+                      Same call against the API directly:{" "}
                       <span className="font-mono break-all">{publicUrl.toString()}</span>
                     </p>
                   )}
@@ -770,7 +765,7 @@ console.log(data);`;
           <DialogHeader>
             <DialogTitle>Send mutating request?</DialogTitle>
             <DialogDescription>
-              You are about to call <span className="font-mono">{endpoint.method} {endpoint.path}</span> on testnet.
+              You are about to call <span className="font-mono">{endpoint.method} {endpoint.path}</span> on api.nns.id.
               This may change server state.
             </DialogDescription>
           </DialogHeader>

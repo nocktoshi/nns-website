@@ -34,9 +34,8 @@ npm run deploy:preview   # preview version
 
 - Protocol & milestones: [/grant](https://nns.id/grant)
 - API reference: [/developers](https://nns.id/developers)
-- API playground (testnet): [/playground](https://nns.id/playground)
+- API playground: [/playground](https://nns.id/playground)
 
 ## Environment
 
-- `VITE_API_URL`: main website API base URL.
-- `VITE_TESTNET_API_URL`: playground-only API base URL (defaults to `https://testnet.nns.id`).
+- `VITE_API_URL`: website and registrar API base URL (`https://api.nns.id`).
