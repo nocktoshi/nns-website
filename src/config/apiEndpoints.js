@@ -1,4 +1,4 @@
-const API_DOCS_BASE_URL = "https://api.nocknames.com";
+const API_DOCS_BASE_URL = "https://api.nns.id";
 const API_DOCS_PAYMENT_ADDRESS =
   "8s29XUK8Do7QWt2MHfPdd1gDSta6db4c3bQrxP1YdJNfXpL3WPzTT5";
 const API_DOCS_DEMO_NAME = "nocktoshi.nock";
@@ -190,7 +190,7 @@ const apiDocsEndpoints = [
       {
         label: "No payment found",
         request: "# no matching tx on-chain yet",
-        response: `{\n  "error": "No valid payment transaction found for this address."\n}`,
+        response: `{\n  "error": "Payment not found"\n}`,
         status: 400,
       },
     ],
