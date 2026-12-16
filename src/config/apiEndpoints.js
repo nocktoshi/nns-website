@@ -3,20 +3,15 @@ const API_DOCS_PAYMENT_ADDRESS =
   "8s29XUK8Do7QWt2MHfPdd1gDSta6db4c3bQrxP1YdJNfXpL3WPzTT5";
 const API_DOCS_DEMO_NAME = "nocktoshi.nock";
 
-/** Canonical testnet API origin (docs, curl snippets, production playground fetch). */
-const PLAYGROUND_TESTNET_BASE_URL =
-  import.meta.env.VITE_TESTNET_API_URL || "https://testnet.nns.id";
-
 /**
- * Base URL (path or full origin) used for `fetch` from the playground.
- * In `vite` dev, use a same-origin prefix proxied to testnet to avoid browser CORS
- * when the testnet response sends duplicate `Access-Control-Allow-Origin` headers.
+ * Base URL used for `fetch` from the playground.
+ * In `vite` dev, use a same-origin prefix proxied to the registrar.
  */
 function getPlaygroundFetchBaseUrl() {
   if (import.meta.env.DEV) {
-    return "/__playground-testnet";
+    return "/__playground-api";
   }
-  return PLAYGROUND_TESTNET_BASE_URL;
+  return API_DOCS_BASE_URL;
 }
 
 const apiDocsEndpoints = [
@@ -165,7 +160,7 @@ const apiDocsEndpoints = [
     method: "POST",
     path: "/verify",
     description:
-      "Verify the on-chain payment and finalize registration. The new `nns-vesl` API uses `/claim` for this kernel-authoritative step.",
+      "Verify the on-chain payment and finalize registration.",
     body: [
       {
         name: "address",
@@ -214,40 +209,21 @@ const { address } = await body.json();`,
 
 const playgroundEndpointGroups = [
   {
-    id: "dev",
-    label: "NNS VESL API (testnet)",
+    id: "registrar",
+    label: "Registrar",
     endpoints: [
-      { id: "dev-health", method: "GET", path: "/health", summary: "Service liveness." },
-      { id: "dev-status", method: "GET", path: "/status", summary: "Diagnostic status view." },
-      { id: "dev-anchor", method: "GET", path: "/anchor", summary: "Anchor + follower observability." },
-      { id: "dev-pending", method: "GET", path: "/pending", summary: "List pending reservations." },
-      { id: "dev-verified", method: "GET", path: "/verified", summary: "List registered names." },
-      { id: "dev-pending-batch", method: "GET", path: "/pending-batch", summary: "Preview settle batch." },
+      { id: "health", method: "GET", path: "/health", summary: "Service liveness." },
+      { id: "status", method: "GET", path: "/status", summary: "Root, size, treasury, and finality." },
+      { id: "pending", method: "GET", path: "/pending", summary: "List pending reservations." },
+      { id: "verified", method: "GET", path: "/verified", summary: "List registered names." },
       {
-        id: "dev-claim-status",
+        id: "fee",
         method: "GET",
-        path: "/claim-status",
-        summary: "Read asynchronous claim lifecycle status.",
-        query: [{ name: "claim_id", required: true, placeholder: "claim-id-hex-or-string" }],
+        path: "/fee/nocktoshi.nock",
+        summary: "Fee in nicks for a name.",
       },
       {
-        id: "dev-snapshot",
-        method: "GET",
-        path: "/snapshot",
-        summary: "Current commitment (claim_id, hull, root).",
-      },
-      {
-        id: "dev-proof",
-        method: "GET",
-        path: "/proof",
-        summary: "Merkle inclusion bundle for name ownership.",
-        query: [
-          { name: "name", required: true, placeholder: "logan.nock" },
-          { name: "address", required: false, placeholder: "8s29XU..." },
-        ],
-      },
-      {
-        id: "dev-resolve",
+        id: "resolve",
         method: "GET",
         path: "/resolve",
         summary: "Resolve name or address.",
@@ -257,78 +233,32 @@ const playgroundEndpointGroups = [
         ],
       },
       {
-        id: "dev-search",
+        id: "search",
         method: "GET",
         path: "/search",
-        summary: "Search availability or ownership sets.",
+        summary: "Search availability or ownership.",
         query: [
           { name: "name", required: false, placeholder: "logan" },
           { name: "address", required: false, placeholder: "8s29XU..." },
         ],
       },
       {
-        id: "dev-register",
+        id: "register",
         method: "POST",
         path: "/register",
-        summary: "Create pending reservation.",
+        summary: "Reserve a name for an address.",
         dangerous: true,
         bodyTemplate: { address: "", name: "" },
         requiredBodyFields: ["address", "name"],
       },
       {
-        id: "dev-claim",
-        method: "POST",
-        path: "/claim",
-        summary: "Promote pending to registered (replaces legacy /verify).",
-        dangerous: true,
-        bodyTemplate: { address: "", name: "", tx_hash: "" },
-        requiredBodyFields: ["address", "name"],
-        compatibilityNote: "This is the kernel-authoritative equivalent of legacy /verify.",
-      },
-      {
-        id: "dev-primary",
-        method: "POST",
-        path: "/primary",
-        summary: "Set primary name for an address.",
-        dangerous: true,
-        bodyTemplate: { address: "", name: "" },
-        requiredBodyFields: ["address", "name"],
-      },
-      {
-        id: "dev-settle",
-        method: "POST",
-        path: "/settle",
-        summary: "Settle the current pending claim window.",
-        dangerous: true,
-        bodyTemplate: {},
-        requiredBodyFields: [],
-      },
-      {
-        id: "dev-admin-advance-tip",
-        method: "POST",
-        path: "/admin/advance-tip-now",
-        summary: "Operator admin action (gated server-side).",
-        dangerous: true,
-        adminOnly: true,
-        bodyTemplate: {},
-        requiredBodyFields: [],
-      },
-    ],
-  },
-  {
-    id: "legacy",
-    label: "Legacy (Cloudflare worker)",
-    endpoints: [
-      {
-        id: "legacy-verify",
+        id: "verify",
         method: "POST",
         path: "/verify",
-        summary: "Legacy payment verification (use POST /claim on VESL testnet).",
+        summary: "Finalize a reservation after the treasury payment.",
         dangerous: true,
         bodyTemplate: { address: "", name: "" },
         requiredBodyFields: ["address", "name"],
-        compatibilityNote:
-          "The VESL server uses POST /claim with tx_hash; /verify is for older workers only.",
       },
     ],
   },
@@ -338,7 +268,6 @@ export {
   API_DOCS_BASE_URL,
   API_DOCS_PAYMENT_ADDRESS,
   API_DOCS_DEMO_NAME,
-  PLAYGROUND_TESTNET_BASE_URL,
   getPlaygroundFetchBaseUrl,
   apiDocsEndpoints,
   apiDocsQuickstartSnippets,
