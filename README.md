@@ -11,7 +11,7 @@ The human-readable naming layer for Nockchain. Register, resolve, and manage
 - Tailwind CSS 4 with a custom navy / orange / teal neon palette
 - Cloudflare Workers (static asset serving via Wrangler)
 - `@nockchain/sdk` + Rose wallet for on-chain payments
-- Public resolver API at `https://testnet.nns.id`
+- Public resolver API at `https://api.nns.id`
 
 ## Develop
 

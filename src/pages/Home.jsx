@@ -120,7 +120,7 @@ export default function Home() {
   const handleCopyQuickstart = async () => {
     try {
       await navigator.clipboard.writeText(
-        "curl 'https://api.nocknames.com/resolve?name=logan.nock'"
+        "curl 'https://api.nns.id/resolve?name=logan.nock'"
       );
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
