@@ -144,10 +144,14 @@ export const postRegister = async (name, address) => {
 
 export const postVerify = async (name, address) => {
   assertApiUrl();
-  const response = await apiClient.post("/verify", {
-    address,
-    name: name.toLowerCase(),
-  });
+  const response = await apiClient.post(
+    "/verify",
+    {
+      address,
+      name: name.toLowerCase(),
+    },
+    { timeout: 45_000 }
+  );
   return response.data || {};
 };
 
