@@ -32,7 +32,6 @@ export function useRegistrationFlow({ provider, rpcClient }) {
   const verifyPayment = useCallback(
     async (name, address) => {
       setIsProcessing(true);
-      setTransactionHash(undefined);
       setStatus(STATUSES.verifying);
       setStatusText("Verifying payment...");
 
@@ -49,7 +48,7 @@ export function useRegistrationFlow({ provider, rpcClient }) {
           return { ok: false };
         }
 
-        const res = await postVerify(name, address);
+        const res = await postVerify(name, address, transactionHash);
         const registration = res?.registration;
         const message = res?.message ?? "Verification complete";
 
@@ -81,7 +80,7 @@ export function useRegistrationFlow({ provider, rpcClient }) {
         setIsProcessing(false);
       }
     },
-    []
+    [transactionHash]
   );
 
   const registerDomain = useCallback(
