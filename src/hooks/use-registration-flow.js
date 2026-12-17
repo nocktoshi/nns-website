@@ -200,7 +200,9 @@ export function useRegistrationFlow({ provider, rpcClient }) {
             SpendCondition.newPkh(Pkh.single(address))
           );
 
-          // NOTE: Use undefined (not null) for optional WASM params - null can cause
+          // The name stays on the HTTP registration. This spend is only the
+          // treasury payment: no fee override, no lock note-data, and no memo.
+          // Use undefined (not null) for optional WASM params — null can cause
           // "null pointer passed to rust" errors in wasm-bindgen.
           builder.simpleSpend(
             notes,
@@ -210,7 +212,7 @@ export function useRegistrationFlow({ provider, rpcClient }) {
             undefined,
             refundDigest,
             false,
-            //undefined
+            undefined,
           );
 
           const nockchainTx = builder.build();

@@ -1,5 +1,6 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { TxBuilder } from "@nockchain/rose-wasm";
 import { useRegistrationFlow } from "./use-registration-flow";
 
 const mockPostRegister = vi.fn();
@@ -12,7 +13,9 @@ vi.mock("@/api", () => ({
 function buildWasmMock() {
   class TxBuilder {
     constructor() {}
-    simpleSpend() {}
+    simpleSpend(...args) {
+      TxBuilder.lastCall = args;
+    }
     build() {
       return {
         id: { value: "tx123" },
@@ -350,6 +353,19 @@ describe("useRegistrationFlow.registerDomain — signing & sending", () => {
       name: GOOD_NAME,
       address: ADDRESS,
     });
+  });
+
+  it("pays the treasury without attaching a memo", async () => {
+    TxBuilder.lastCall = undefined;
+    const { result } = renderFlow();
+
+    await act(() => result.current.registerDomain(GOOD_NAME, ADDRESS));
+
+    expect(TxBuilder.lastCall).toHaveLength(8);
+    expect(TxBuilder.lastCall[4]).toBeUndefined();
+    expect(TxBuilder.lastCall[6]).toBe(false);
+    expect(TxBuilder.lastCall[7]).toBeUndefined();
+    expect(TxBuilder.lastCall).not.toContain(GOOD_NAME);
   });
 
   it("sets pending status and hash after a successful send", async () => {
