@@ -1,6 +1,7 @@
 import {
   TxBuilder,
   lockFromList,
+  lockRootHash,
   nockchainTxToRawTx,
   noteFromProtobuf,
   noteToProtobuf,
@@ -26,6 +27,22 @@ function isShortfall(err) {
   return err instanceof Error && /insufficient/i.test(err.message);
 }
 
+function lockOf(seed) {
+  return typeof seed.lock_root === "string" ? seed.lock_root : lockRootHash(seed.lock_root);
+}
+
+/** Nicks that land on the recipient lock. The network fee must not reduce this below the price. */
+function receivedBy(tx, recipient) {
+  const root = lockRootHash(payerLock(recipient).lock);
+  let total = 0n;
+  for (const [, spend] of nockchainTxToRawTx(tx).spends) {
+    for (const seed of spend.seeds ?? []) {
+      if (lockOf(seed) === root) total += BigInt(seed.gift);
+    }
+  }
+  return total;
+}
+
 function buildWith(notes, amountNicks, payer, recipient) {
   const builder = new TxBuilder(txEngineSettingsV1BythosDefault());
   builder.simpleSpend(
@@ -37,7 +54,14 @@ function buildWith(notes, amountNicks, payer, recipient) {
     payer,
     false
   );
-  return builder.build();
+  const tx = builder.build();
+  // Paying the treasury from the treasury address merges the gift and the change
+  // into one note, and the fee comes out of that note. A 500 NOCK input then
+  // delivers 500 minus the fee. Reject that and try a larger note.
+  if (receivedBy(tx, recipient) < amountNicks) {
+    throw new Error("Insufficient funds: the network fee reduced the treasury payment below the price");
+  }
+  return tx;
 }
 
 /**

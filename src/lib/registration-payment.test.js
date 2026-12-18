@@ -70,5 +70,14 @@ describe("buildRegistrationPayment", () => {
     const { fee, outputs } = built([protoNote(20000n, 0)], PAYMENT);
     expect(fee > 3n * NICKS && fee < 4n * NICKS).toBe(true);
     expect(outputs).toEqual([20000n * NICKS - fee]);
+    expect(outputs[0]).toBeGreaterThanOrEqual(GIFT);
+  });
+
+  it("does not take the network fee out of a 500 NOCK treasury payment", () => {
+    const { payment, outputs } = built([protoNote(500n, 0), protoNote(20000n, 1)], PAYMENT);
+    expect(payment.inputNotes[0].note_version.V1.assets.value).toBe(String(20000n * NICKS));
+    expect(outputs.some((amount) => amount >= GIFT)).toBe(true);
+
+    expect(() => built([protoNote(500n, 0)], PAYMENT)).toThrow(/insufficient/i);
   });
 });
