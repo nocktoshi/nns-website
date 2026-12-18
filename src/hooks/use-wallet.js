@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { NockchainProvider } from '@nockchain/sdk';
 import * as wasm from '@nockchain/sdk/wasm';
 import { RPC_CHANGE_EVENT, RPC_STORAGE_KEY, readRpcUrl } from '@/lib/rpc';
+import { discoverNockWallet, waitForNockWallet, wrapInjectedProvider } from '@/lib/eip6963-wallets';
 
 const WASM_INIT_KEY = '__nockchain_wasm_init_promise__';
 const PROVIDER_KEY = '__nockchain_provider__';
@@ -47,9 +48,13 @@ function detectWalletType() {
     return 'rose';
   }
 
-  // Check for legacy Iris via window.nockchain injection
+  // An installed Iris extension outranks the wallet this site announces.
   if (window.nockchain && typeof window.nockchain.request === 'function') {
     return 'iris';
+  }
+
+  if (discoverNockWallet()) {
+    return 'nock';
   }
 
   return null;
@@ -63,8 +68,8 @@ async function getProviderOnce() {
   if (existing) {
     // Rose provider
     if (existing instanceof NockchainProvider) return existing;
-    // Iris wrapper (has _isIrisWrapper marker)
     if (existing._isIrisWrapper) return existing;
+    if (existing._isNockWallet) return existing;
   }
 
   // Check for Rose wallet first (preferred) - quick EIP-6963 check
@@ -76,16 +81,22 @@ async function getProviderOnce() {
     return provider;
   }
 
-  // Check for legacy Iris wallet via window.nockchain
   if (typeof window !== 'undefined' && window.nockchain && typeof window.nockchain.request === 'function') {
-    // For legacy Iris, we wrap window.nockchain to match the NockchainProvider interface
     const irisProvider = createIrisProviderWrapper(window.nockchain);
     g[PROVIDER_KEY] = irisProvider;
     g[WALLET_TYPE_KEY] = 'iris';
     return irisProvider;
   }
 
-  throw new Error('No wallet found. Please install Rose or Iris wallet.');
+  const nockInjected = await waitForNockWallet(500);
+  if (nockInjected) {
+    const provider = wrapInjectedProvider(nockInjected);
+    g[PROVIDER_KEY] = provider;
+    g[WALLET_TYPE_KEY] = 'nock';
+    return provider;
+  }
+
+  throw new Error('No wallet found. Please install Rose, Nock Wallet, or Iris.');
 }
 
 /**

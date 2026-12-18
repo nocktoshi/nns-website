@@ -4,6 +4,9 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import App from "./App.jsx";
 import "./index.css";
 import { queryClient } from "./lib/query-client";
+import { announceNockWallet } from "./lib/eip6963-wallets";
+
+announceNockWallet();
 
 import berkeleyRegularUrl from "./assets/BerkeleyMono-Regular.ttf?url";
 import berkeleyBoldUrl from "./assets/BerkeleyMono-Bold.ttf?url";
