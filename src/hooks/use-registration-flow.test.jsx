@@ -1,7 +1,20 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { TxBuilder } from "@nockchain/rose-wasm";
 import { useRegistrationFlow } from "./use-registration-flow";
+import { PAYMENT_ADDRESS } from "@/common";
+
+const { mockBuildPayment } = vi.hoisted(() => ({
+  mockBuildPayment: vi.fn(() => ({
+    txId: "tx123",
+    protobuf: "raw-tx",
+    inputNotes: ["note1"],
+    spendConditions: ["sc1"],
+  })),
+}));
+
+vi.mock("@/lib/registration-payment", () => ({
+  buildRegistrationPayment: (...args) => mockBuildPayment(...args),
+}));
 
 const mockPostRegister = vi.fn();
 const mockPostVerify = vi.fn();
@@ -11,30 +24,6 @@ vi.mock("@/api", () => ({
 }));
 
 function buildWasmMock() {
-  class TxBuilder {
-    constructor() {}
-    simpleSpend(...args) {
-      TxBuilder.lastCall = args;
-    }
-    build() {
-      return {
-        id: { value: "tx123" },
-        toRawTx: () => ({
-          toProtobuf: () => "raw-tx",
-        }),
-      };
-    }
-    allNotes() {
-      return { notes: ["note1"], spendConditions: ["sc1"] };
-    }
-  }
-
-  class Digest {
-    constructor(value) {
-      this.value = value;
-    }
-  }
-
   return {
     Pkh: {
       single: (addr) => ({ value: addr }),
@@ -49,8 +38,8 @@ function buildWasmMock() {
       // The hook calls `Note.fromProtobuf(n.note)` then reads `.assets` on the
       // result. We let callers influence the asset amount by passing an
       // `{ assets }` object as the protobuf payload; otherwise default to a
-      // comfortably-funded 10,000 NOCK note (> 5000 NOCK gift + 100 NOCK
-      // network-fee buffer for a 4-char .nock name like "good.nock").
+      // comfortably-funded 10,000 NOCK note (> 5000 NOCK gift for a 4-char
+      // .nock name like "good.nock").
       fromProtobuf: (note) => ({
         value: note,
         assets:
@@ -59,8 +48,6 @@ function buildWasmMock() {
             : BigInt(10_000) * BigInt(65536),
       }),
     },
-    TxBuilder,
-    Digest,
   };
 }
 
@@ -321,27 +308,24 @@ describe("useRegistrationFlow.registerDomain — wallet / balance handling", () 
     expect(result.current.statusText).toContain("Insufficient balance");
   });
 
-  it("warns but proceeds when the balance is only a touch above the fee", async () => {
-    // good.nock → 5000 NOCK gift. A note of 5001 NOCK exceeds the gift but
-    // is below the 100 NOCK fee buffer, so the hook should still sign and
-    // send (just log a console warning).
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const tightNicks = 5001n * NICKS_PER_NOCK;
-      const provider = makeProvider();
-      const rpcClient = makeRpcClient({
-        notes: [{ note: { assets: tightNicks } }],
-      });
-      const { result } = renderFlow({ provider, rpcClient });
+  it("signs when the balance covers the price and the builder accepts it", async () => {
+    const tightNicks = 5001n * NICKS_PER_NOCK;
+    const provider = makeProvider();
+    const rpcClient = makeRpcClient({
+      notes: [{ note: { assets: tightNicks } }],
+    });
+    const { result } = renderFlow({ provider, rpcClient });
 
-      await act(() => result.current.registerDomain(GOOD_NAME, ADDRESS));
-      expect(result.current.status).toBe("pending");
-      expect(provider.signRawTx).toHaveBeenCalledOnce();
-      expect(warnSpy).toHaveBeenCalled();
-      expect(warnSpy.mock.calls[0][0]).toContain("wallet balance");
-    } finally {
-      warnSpy.mockRestore();
-    }
+    await act(() => result.current.registerDomain(GOOD_NAME, ADDRESS));
+    expect(result.current.status).toBe("pending");
+    expect(provider.signRawTx).toHaveBeenCalledOnce();
+    expect(mockBuildPayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amountNicks: 5000n * NICKS_PER_NOCK,
+        payer: ADDRESS,
+        recipient: PAYMENT_ADDRESS,
+      })
+    );
   });
 });
 
@@ -356,16 +340,17 @@ describe("useRegistrationFlow.registerDomain — signing & sending", () => {
   });
 
   it("pays the treasury without attaching a memo", async () => {
-    TxBuilder.lastCall = undefined;
+    mockBuildPayment.mockClear();
     const { result } = renderFlow();
 
     await act(() => result.current.registerDomain(GOOD_NAME, ADDRESS));
 
-    expect(TxBuilder.lastCall).toHaveLength(8);
-    expect(TxBuilder.lastCall[4]).toBeUndefined();
-    expect(TxBuilder.lastCall[6]).toBe(false);
-    expect(TxBuilder.lastCall[7]).toBeUndefined();
-    expect(TxBuilder.lastCall).not.toContain(GOOD_NAME);
+    expect(mockBuildPayment).toHaveBeenCalledOnce();
+    const arg = mockBuildPayment.mock.calls[0][0];
+    expect(arg.recipient).toBe(PAYMENT_ADDRESS);
+    expect(arg.amountNicks).toBe(5000n * NICKS_PER_NOCK);
+    expect(arg.payer).toBe(ADDRESS);
+    expect(JSON.stringify(arg, (_, value) => (typeof value === "bigint" ? value.toString() : value))).not.toContain(GOOD_NAME);
   });
 
   it("sets pending status and hash after a successful send", async () => {

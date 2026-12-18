@@ -1,7 +1,8 @@
 import { useState, useCallback } from "react";
 import { PAYMENT_ADDRESS, getFee } from "@/common";
 import { postRegister, postVerify } from "@/api";
-import { Pkh, TxBuilder, SpendCondition, Digest, Note } from "@nockchain/rose-wasm";
+import { Pkh, SpendCondition, Note } from "@nockchain/rose-wasm";
+import { buildRegistrationPayment } from "@/lib/registration-payment";
 
 const STATUSES = {
   idle: "idle",
@@ -159,77 +160,54 @@ export function useRegistrationFlow({ provider, rpcClient }) {
             return { ok: false, error: err };
           }
 
-          // Build transaction
-          const notes = balance.notes.map((n) => Note.fromProtobuf(n.note));
-          notes.sort((a, b) => Number(b.assets) - Number(a.assets));
-          const amount = BigInt(fee * 65536); // price in nicks (1 NOCK = 2^16 nicks)
-          const feePerWord = BigInt(32768); // 0.5 NOCK per word
-
-          // Rose's `simpleSpend` first applies the gift and then pulls the
-          // network fee from any remaining refund. If the wallet balance is
-          // <= the gift amount, the fee gets taken *out of the gift*, so the
-          // PAYMENT_ADDRESS would receive less than the domain price and
-          // verification would fail. Require a small buffer above the price
-          // so the network fee is paid from the user's change instead.
-          const totalAssets = notes.reduce(
+          // The name stays on the HTTP registration. This spend is only the
+          // treasury payment: current chain fee, no memo, and only the notes
+          // required to cover the price.
+          const amount = BigInt(fee) * 65536n; // price in nicks (1 NOCK = 2^16 nicks)
+          const decoded = balance.notes.map((n) => Note.fromProtobuf(n.note));
+          const totalAssets = decoded.reduce(
             (sum, n) => sum + BigInt(n.assets ?? 0),
             0n
           );
-          const feeBufferNicks = BigInt(100 * 65536); // ~100 NOCK buffer for network fee
           if (totalAssets <= amount) {
             setStatus(STATUSES.failed);
             setStatusText(
               `Insufficient balance: the full ${fee} NOCK domain fee must be received by NNS. ` +
                 `Your wallet holds ${Number(totalAssets) / 65536} NOCK — you need more than ${fee} NOCK ` +
-                `(at least ~${fee + 1} NOCK) to cover the network fee on top of the domain price.`
+                `to cover the network fee on top of the domain price.`
             );
             return { ok: false };
           }
-          if (totalAssets < amount + feeBufferNicks) {
-            // Not blocking, just a proactive warning — rose-rs may still build
-            // a valid tx with a small refund covering the network fee.
-            console.warn(
-              `[nns] wallet balance (${Number(totalAssets) / 65536} NOCK) is close to the domain fee ` +
-                `(${fee} NOCK). If the network fee exceeds the remaining change, the signed payment may be short.`
-            );
+
+          let payment;
+          try {
+            payment = buildRegistrationPayment({
+              notes: balance.notes.map((n) => n.note),
+              amountNicks: amount,
+              payer: address,
+              recipient: PAYMENT_ADDRESS,
+            });
+          } catch (err) {
+            if (err instanceof Error && /insufficient/i.test(err.message)) {
+              setStatus(STATUSES.failed);
+              setStatusText(
+                `Insufficient balance: the full ${fee} NOCK domain fee must be received by NNS. ` +
+                  `Your wallet holds ${Number(totalAssets) / 65536} NOCK — you need more than ${fee} NOCK ` +
+                  `to cover the network fee on top of the domain price.`
+              );
+              return { ok: false };
+            }
+            throw err;
           }
-          const builder = new TxBuilder(feePerWord);
-          const recipientDigest = new Digest(PAYMENT_ADDRESS);
-          const refundDigest = new Digest(address);
-
-          // `simpleSpend` expects notes and spend_conditions to have the same length.
-          // Also, `SpendCondition.newPkh` consumes the passed `Pkh`, so create a fresh one per note.
-          const spendConditions = notes.map(() =>
-            SpendCondition.newPkh(Pkh.single(address))
-          );
-
-          // The name stays on the HTTP registration. This spend is only the
-          // treasury payment: no fee override, no lock note-data, and no memo.
-          // Use undefined (not null) for optional WASM params — null can cause
-          // "null pointer passed to rust" errors in wasm-bindgen.
-          builder.simpleSpend(
-            notes,
-            spendConditions,
-            recipientDigest,
-            amount,
-            undefined,
-            refundDigest,
-            false,
-            undefined,
-          );
-
-          const nockchainTx = builder.build();
-          const rawTxProtobuf = nockchainTx.toRawTx().toProtobuf();
-          const txNotes = builder.allNotes();
 
           // Sign
           setStatus(STATUSES.signing);
           setStatusText("Signing transaction...");
 
           const signedTxProtobuf = await provider.signRawTx({
-            rawTx: rawTxProtobuf,
-            notes: txNotes.notes,
-            spendConditions: txNotes.spendConditions,
+            rawTx: payment.protobuf,
+            notes: payment.inputNotes,
+            spendConditions: payment.spendConditions,
           });
 
           // Send
@@ -243,11 +221,11 @@ export function useRegistrationFlow({ provider, rpcClient }) {
             return { ok: false };
           }
 
-          setTransactionHash(nockchainTx.id.value);
+          setTransactionHash(payment.txId);
           setStatus(STATUSES.pending);
           setStatusText("Transaction sent! Waiting for confirmation…");
 
-          return { ok: true, hash: nockchainTx.id.value, result };
+          return { ok: true, hash: payment.txId, result };
         }
 
         if (response.status === "confirmed") {
