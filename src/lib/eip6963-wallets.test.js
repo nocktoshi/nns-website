@@ -19,23 +19,17 @@ describe("Nock Wallet EIP-6963 discovery", () => {
     expect(discoverNockWallet()).toBe(provider);
   });
 
-  it("asks the announced provider to sign a raw transaction", async () => {
-    const injected = { request: vi.fn().mockResolvedValue(new Uint8Array([1])) };
+  it("rejects a raw transaction that cannot be decoded", async () => {
+    const injected = { request: vi.fn(), prime: vi.fn().mockResolvedValue(undefined) };
     const wallet = wrapInjectedProvider(injected);
-    const rawTx = { toProtobuf: () => ({ version: { value: "1" } }) };
-
-    await wallet.signRawTx({ rawTx, notes: [], spendConditions: [] });
-
-    expect(injected.request).toHaveBeenCalledWith({
-      method: "nock_signRawTx",
-      params: [
-        {
-          rawTx: { version: { value: "1" } },
-          notes: [],
-          spendConditions: [],
-        },
-      ],
-    });
+    await expect(
+      wallet.signRawTx({
+        rawTx: { version: { value: "1" } },
+        notes: [],
+        spendConditions: [],
+      })
+    ).rejects.toThrow(/RawTransaction/);
+    expect(injected.request).not.toHaveBeenCalled();
   });
 
   it("announces Nock Wallet from this page without an extension", () => {

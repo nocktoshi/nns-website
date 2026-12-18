@@ -115,6 +115,10 @@ export function useRegistrationFlow({ provider, rpcClient }) {
           return { ok: false };
         }
 
+        if (typeof provider.prime === "function") {
+          await provider.prime();
+        }
+
         setStatus(STATUSES.requesting);
         setStatusText("Creating registration request...");
         const response = await postRegister(name, address);
@@ -257,10 +261,9 @@ export function useRegistrationFlow({ provider, rpcClient }) {
         return { ok: false };
       } catch (error) {
         setStatus(STATUSES.failed);
-        setStatusText(
-          "Error during transaction: " +
-          (error?.response?.data?.error ?? error.message ?? String(error)) + " (try reloading extension)"
-        );
+        const detail = error?.response?.data?.error ?? error.message ?? String(error);
+        const hint = provider?._isNockWallet ? "" : " (try refreshing extension)";
+        setStatusText("Error during transaction: " + detail + hint);
         return { ok: false, error };
       } finally {
         setIsProcessing(false);

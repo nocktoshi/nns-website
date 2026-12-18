@@ -1,3 +1,9 @@
+import {
+  nockchainTxToRawTx,
+  rawTxFromProtobuf,
+  rawTxToProtobuf,
+  rawTxV1ToNockchainTx,
+} from "@nockchain/rose-ts";
 import { NockchainProvider } from "@nockchain/sdk";
 
 export const NOCK_WALLET_URL = "https://nockwallet.io";
@@ -90,7 +96,12 @@ function createBridgeProvider() {
     );
   }
 
-  return { request };
+  return {
+    request,
+    prime() {
+      return ensurePopup();
+    },
+  };
 }
 
 let announced = false;
@@ -151,22 +162,26 @@ export function wrapInjectedProvider(injected) {
       return accounts.length > 0;
     },
     async connect() {
+      await this.prime();
       const info = await injected.request({ method: "nock_connect" });
       if (!info?.pkh) throw new Error("Nock Wallet did not return an account");
       accounts = [info.pkh];
       return info;
     },
+    prime() {
+      return injected.prime?.() ?? Promise.resolve();
+    },
     async signRawTx(params) {
-      return injected.request({
-        method: "nock_signRawTx",
-        params: [
-          {
-            rawTx: toProtobuf(params.rawTx),
-            notes: (params.notes ?? []).map(toProtobuf),
-            spendConditions: (params.spendConditions ?? []).map(toProtobuf),
-          },
-        ],
+      await this.prime();
+      // The live wallet only renders a transaction summary for nock_signTx.
+      const tx = rawTxV1ToNockchainTx(rawTxFromProtobuf(toProtobuf(params.rawTx)));
+      const signed = await injected.request({
+        method: "nock_signTx",
+        params: { tx },
       });
+      const signedTx = signed?.tx;
+      if (!signedTx) throw new Error("Nock Wallet did not return a signed transaction");
+      return rawTxToProtobuf(nockchainTxToRawTx(signedTx));
     },
     on(event, listener) {
       injected.on?.(event, listener);
