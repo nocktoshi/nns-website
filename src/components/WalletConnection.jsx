@@ -84,9 +84,6 @@ const WalletConnection = ({ provider, onAccountChange }) => {
     onAccountChange?.(null);
   };
 
-  const walletName =
-    walletType === "iris" ? "Iris" : walletType === "nock" ? "Nock Wallet" : "Rose";
-
   if (!walletType) {
     return (
       <div className="flex flex-col items-end gap-2">
