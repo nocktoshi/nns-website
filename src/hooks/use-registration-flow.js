@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import { PAYMENT_ADDRESS, getFee } from "@/common";
 import { postRegister, postVerify } from "@/api";
 import { Pkh, SpendCondition, Note } from "@nockchain/rose-wasm";
-import { buildRegistrationPayment } from "@/lib/registration-payment";
+import { buildRegistrationPayment, txIdOfSigned } from "@/lib/registration-payment";
 
 const STATUSES = {
   idle: "idle",
@@ -221,11 +221,12 @@ export function useRegistrationFlow({ provider, rpcClient }) {
             return { ok: false };
           }
 
-          setTransactionHash(payment.txId);
+          const hash = txIdOfSigned(signedTxProtobuf);
+          setTransactionHash(hash);
           setStatus(STATUSES.pending);
           setStatusText("Transaction sent! Waiting for confirmation…");
 
-          return { ok: true, hash: payment.txId, result };
+          return { ok: true, hash, result };
         }
 
         if (response.status === "confirmed") {

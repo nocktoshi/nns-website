@@ -6,7 +6,9 @@ import {
   noteFromProtobuf,
   noteToProtobuf,
   pkhSingle,
+  rawTxFromProtobuf,
   rawTxToProtobuf,
+  rawTxV1CalcId,
   spendConditionNewPkh,
   spendConditionToProtobuf,
   txEngineSettingsV1BythosDefault,
@@ -62,6 +64,11 @@ function buildWith(notes, amountNicks, payer, recipient) {
     throw new Error("Insufficient funds: the network fee reduced the treasury payment below the price");
   }
   return tx;
+}
+
+/** Id of a signed transaction. Signing is part of the id, so the unsigned builder id is not the chain id. */
+export function txIdOfSigned(protobuf) {
+  return rawTxV1CalcId(rawTxFromProtobuf(protobuf));
 }
 
 /**

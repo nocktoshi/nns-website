@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  PrivateKey,
+  TxBuilder,
   deriveMasterKeyFromMnemonic,
   hashPublicKey,
   hashU64,
@@ -7,11 +9,12 @@ import {
   nockchainTxToRawTx,
   noteToProtobuf,
   rawTxFromProtobuf,
+  rawTxToProtobuf,
   rawTxTotalFees,
   rawTxV1ToNockchainTx,
   txEngineSettingsV1BythosDefault,
 } from "@nockchain/rose-ts";
-import { buildRegistrationPayment } from "./registration-payment";
+import { buildRegistrationPayment, txIdOfSigned } from "./registration-payment";
 
 const NICKS = 65536n;
 const PAYMENT = "8s29XUK8Do7QWt2MHfPdd1gDSta6db4c3bQrxP1YdJNfXpL3WPzTT5";
@@ -79,5 +82,28 @@ describe("buildRegistrationPayment", () => {
     expect(outputs.some((amount) => amount >= GIFT)).toBe(true);
 
     expect(() => built([protoNote(500n, 0)], PAYMENT)).toThrow(/insufficient/i);
+  });
+
+  it("uses the signed transaction id, which is not the unsigned builder id", async () => {
+    const ext = deriveMasterKeyFromMnemonic(
+      "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+      ""
+    );
+    const payment = buildRegistrationPayment({
+      notes: [protoNote(600n, 0)],
+      amountNicks: GIFT,
+      payer,
+      recipient: PAYMENT,
+    });
+    const builder = TxBuilder.fromRawTx(
+      rawTxFromProtobuf(payment.protobuf),
+      txEngineSettingsV1BythosDefault()
+    );
+    await builder.sign(PrivateKey.fromBytes(ext.privateKey));
+    const signed = builder.build();
+    const signedPb = rawTxToProtobuf(nockchainTxToRawTx(signed));
+
+    expect(signed.id).not.toBe(payment.txId);
+    expect(txIdOfSigned(signedPb)).toBe(signed.id);
   });
 });

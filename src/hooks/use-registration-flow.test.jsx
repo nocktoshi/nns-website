@@ -14,6 +14,7 @@ const { mockBuildPayment } = vi.hoisted(() => ({
 
 vi.mock("@/lib/registration-payment", () => ({
   buildRegistrationPayment: (...args) => mockBuildPayment(...args),
+  txIdOfSigned: () => "tx123",
 }));
 
 const mockPostRegister = vi.fn();
