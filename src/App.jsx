@@ -6,6 +6,7 @@ import Upgrade from "@/pages/Upgrade";
 import Grant from "@/pages/Grant";
 import Developers from "@/pages/Developers";
 import ApiPlayground from "@/pages/ApiPlayground";
+import Settings from "@/pages/Settings";
 import NotFound from "@/pages/not-found";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -21,6 +22,7 @@ function Router() {
       <Route path="/developers" component={Developers} />
       <Route path="/api" component={Developers} />
       <Route path="/playground" component={ApiPlayground} />
+      <Route path="/settings" component={Settings} />
       {/* Fallback to 404 */}
       <Route component={NotFound} />
     </Switch>

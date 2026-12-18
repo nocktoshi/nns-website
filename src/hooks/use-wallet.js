@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NockchainProvider } from '@nockchain/sdk';
 import * as wasm from '@nockchain/sdk/wasm';
+import { RPC_CHANGE_EVENT, RPC_STORAGE_KEY, readRpcUrl } from '@/lib/rpc';
 
 const WASM_INIT_KEY = '__nockchain_wasm_init_promise__';
 const PROVIDER_KEY = '__nockchain_provider__';
@@ -162,13 +163,29 @@ function createIrisProviderWrapper(nockchain) {
   return wrapper;
 }
 
-export function useWallet({ rpcUrl = 'https://rpc.nockbox.org' } = {}) {
+export function useWallet({ rpcUrl } = {}) {
+  const [storedUrl, setStoredUrl] = useState(readRpcUrl);
+  const activeUrl = rpcUrl || storedUrl;
   const [provider, setProvider] = useState(null);
   const [rpcClient, setRpcClient] = useState(null);
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState(null);
   const [walletType, setWalletType] = useState(null);
-  const options = useMemo(() => ({ rpcUrl }), [rpcUrl]);
+  const options = useMemo(() => ({ rpcUrl: activeUrl }), [activeUrl]);
+
+  useEffect(() => {
+    if (rpcUrl) return undefined;
+    const onChange = (event) => setStoredUrl(event.detail || readRpcUrl());
+    const onStorage = (event) => {
+      if (event.key === RPC_STORAGE_KEY) setStoredUrl(readRpcUrl());
+    };
+    window.addEventListener(RPC_CHANGE_EVENT, onChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(RPC_CHANGE_EVENT, onChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [rpcUrl]);
 
   useEffect(() => {
     let cancelled = false;
