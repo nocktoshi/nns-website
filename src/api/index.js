@@ -38,6 +38,7 @@ const validateDomain = (raw) => {
     price,
     status,
     owner: raw.owner === null || isString(raw.owner) ? raw.owner : null,
+    address: raw.address === null || isString(raw.address) ? raw.address : null,
     registeredAt: toIsoOrNull(raw.registeredAt),
     expiresAt: toIsoOrNull(raw.expiresAt),
   };
@@ -120,7 +121,8 @@ export const fetchAddressPortfolio = async (address) => {
       id: item.txHash ?? `${address}-${idx}`,
       name: item.name,
       price: getFee(item.name),
-      owner: item.address,
+      owner: item.owner ?? item.address,
+      address: item.resolved ?? item.address,
       registeredAt: item.timestamp
         ? new Date(item.timestamp).toISOString()
         : null,
@@ -140,6 +142,44 @@ export const postRegister = async (name, address) => {
     name: name.toLowerCase(),
   });
   return response.data || [];
+};
+
+export const postGift = async ({
+  name,
+  address,
+  publicKey,
+  signature,
+  nonce,
+}) => {
+  assertApiUrl();
+  const response = await apiClient.post("/gift", {
+    name: name.toLowerCase(),
+    address,
+    publicKey,
+    signature,
+    nonce,
+  });
+  return response.data || {};
+};
+
+export const postSetAddress = async ({
+  name,
+  address,
+  owner,
+  publicKey,
+  signature,
+  nonce,
+}) => {
+  assertApiUrl();
+  const response = await apiClient.post("/set-address", {
+    name: name.toLowerCase(),
+    address,
+    owner,
+    publicKey,
+    signature,
+    nonce,
+  });
+  return response.data || {};
 };
 
 export const postVerify = async (name, address, txHash) => {

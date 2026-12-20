@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import ThemeToggle from "@/components/ThemeToggle";
 import WalletConnection from "@/components/WalletConnection";
 import AddressPortfolio from "@/components/AddressPortfolio";
+import GiftForm from "@/components/GiftForm";
 import RegistrationModal from "@/components/RegistrationModal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -104,16 +105,27 @@ export default function MyNock() {
                 />
               </div>
             </div>
-          ) : portfolioQuery.isFetching ? (
-            <div className="text-center text-sm text-muted-foreground">
-              Loading your portfolio…
-            </div>
           ) : (
-            <AddressPortfolio
-              address={connectedAccount}
-              domains={domains}
-              onRegister={handleDomainRegister}
-            />
+            <div className="space-y-6">
+              <GiftForm
+                account={connectedAccount}
+                provider={provider}
+                onGifted={() => portfolioQuery.refetch()}
+              />
+              {portfolioQuery.isFetching ? (
+                <div className="text-center text-sm text-muted-foreground">
+                  Loading your portfolio…
+                </div>
+              ) : (
+                <AddressPortfolio
+                  address={connectedAccount}
+                  domains={domains}
+                  onRegister={handleDomainRegister}
+                  provider={provider}
+                  onAddressUpdated={() => portfolioQuery.refetch()}
+                />
+              )}
+            </div>
           )}
         </div>
       </section>

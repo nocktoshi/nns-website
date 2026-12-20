@@ -141,6 +141,13 @@ function createIrisProviderWrapper(nockchain) {
         params: [protobufParams],
       });
     },
+
+    async signMessage(message) {
+      return this.request({
+        method: 'nock_signMessage',
+        params: [message],
+      });
+    },
     
     on(event, listener) {
       if (!eventListeners.has(event)) {

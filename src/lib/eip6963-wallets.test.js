@@ -32,6 +32,25 @@ describe("Nock Wallet EIP-6963 discovery", () => {
     expect(injected.request).not.toHaveBeenCalled();
   });
 
+  it("signs a message through nock_signMessage", async () => {
+    const injected = {
+      request: vi.fn().mockResolvedValue({
+        signature: { c: "c", s: "s" },
+        publicKey: "pub",
+      }),
+      prime: vi.fn().mockResolvedValue(undefined),
+    };
+    const wallet = wrapInjectedProvider(injected);
+    await expect(wallet.signMessage("hello")).resolves.toEqual({
+      signature: { c: "c", s: "s" },
+      publicKey: "pub",
+    });
+    expect(injected.request).toHaveBeenCalledWith({
+      method: "nock_signMessage",
+      params: { message: "hello" },
+    });
+  });
+
   it("announces Nock Wallet from this page without an extension", () => {
     announceNockWallet();
     const match = NockchainProvider.discoverProviders().find(

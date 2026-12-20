@@ -183,6 +183,13 @@ export function wrapInjectedProvider(injected) {
       if (!signedTx) throw new Error("Nock Wallet did not return a signed transaction");
       return rawTxToProtobuf(nockchainTxToRawTx(signedTx));
     },
+    async signMessage(message) {
+      await this.prime();
+      return injected.request({
+        method: "nock_signMessage",
+        params: { message },
+      });
+    },
     on(event, listener) {
       injected.on?.(event, listener);
     },

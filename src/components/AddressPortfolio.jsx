@@ -3,7 +3,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import DomainCard from "./DomainCard";
 
-export default function AddressPortfolio({ address, domains, onRegister }) {
+export default function AddressPortfolio({
+  address,
+  domains,
+  onRegister,
+  provider = null,
+  onAddressUpdated,
+}) {
   const totalValue = domains.reduce(
     (sum, domain) => sum + parseFloat(domain.price),
     0
@@ -89,6 +95,9 @@ export default function AddressPortfolio({ address, domains, onRegister }) {
                   key={domain.id}
                   domain={domain}
                   onRegister={onRegister || (() => {})}
+                  ownerAccount={address}
+                  provider={provider}
+                  onAddressUpdated={onAddressUpdated}
                 />
               ))}
             </div>

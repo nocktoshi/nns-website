@@ -165,6 +165,20 @@ export default function DomainDetails({
                       {domain.owner.slice(0, 6)}...{domain.owner.slice(-4)}
                     </span>
                   </div>
+                  {(domain.address || domain.owner) && (
+                    <div className="space-y-2">
+                      <span className="text-muted-foreground text-sm">
+                        Resolves to
+                      </span>
+                      <span
+                        className="font-mono text-sm bg-muted px-2 py-1 rounded break-words"
+                        data-testid="text-resolved-address"
+                        style={{ wordBreak: "break-word" }}
+                      >
+                        {domain.address || domain.owner}
+                      </span>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="text-center py-4">

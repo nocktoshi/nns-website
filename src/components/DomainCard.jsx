@@ -2,12 +2,16 @@ import { Check, Clock, ExternalLink } from "lucide-react";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import AddressForm from "./AddressForm";
 
 export default function DomainCard({
   domain,
   onRegister,
   isRegistering = false,
   isRegisterDisabled = false,
+  ownerAccount = null,
+  provider = null,
+  onAddressUpdated,
 }) {
   const status = domain.status ?? (domain.isAvailable ? "available" : "registered");
   const isAvailable = status === "available";
@@ -85,6 +89,27 @@ export default function DomainCard({
               </span>
             </div>
           )}
+
+          {!isAvailable && (domain.address || domain.owner) && (
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground">Resolves to</span>
+              <span
+                className="font-mono text-xs truncate max-w-32"
+                title={domain.address || domain.owner}
+                data-testid={`text-card-resolved-${domain.name}`}
+              >
+                {(domain.address || domain.owner).slice(0, 6)}...
+                {(domain.address || domain.owner).slice(-4)}
+              </span>
+            </div>
+          )}
+
+          <AddressForm
+            domain={domain}
+            owner={ownerAccount}
+            provider={provider}
+            onUpdated={onAddressUpdated}
+          />
 
           {domain.expiresAt && !isAvailable && (
             <div className="flex justify-between items-center">

@@ -160,8 +160,9 @@ const pricing = [
 ];
 
 const errorCodes = [
-  { code: 400, meaning: "Bad Request", examples: "Invalid name, invalid address, missing params, name already registered." },
+  { code: 400, meaning: "Bad Request", examples: "Invalid name, invalid address, missing params, name already registered, bad signature." },
   { code: 404, meaning: "Not Found", examples: "Name or address has no registration on /resolve." },
+  { code: 409, meaning: "Conflict", examples: "Name taken, nonce reused, or caller is not the owner." },
   { code: 500, meaning: "Internal Server Error", examples: "Unexpected server failure; includes an error string in the body." },
 ];
 
@@ -364,9 +365,11 @@ export default function Developers() {
             NNS API
           </h1>
           <p className="text-lg md:text-xl text-muted-foreground max-w-3xl mb-8">
-            A restful JSON API for resolving, searching, and registering{" "}
+            A restful JSON API for resolving, searching, registering, gifting,
+            and retargeting{" "}
             <span className="font-mono text-primary">.nock</span> names on
-            Nockchain. No authentication. CORS enabled. STARK proofs coming soon!
+            Nockchain. Reads are public. Gifts and address changes require a
+            wallet signature. CORS enabled.
           </p>
 
           <div className="grid md:grid-cols-[1fr_1.2fr] gap-4">
@@ -381,7 +384,7 @@ export default function Developers() {
                 </div>
                 <p className="text-xs text-muted-foreground pt-2">
                   All endpoints are served over HTTPS with permissive CORS.
-                  Anonymous access; no API keys to manage.
+                  Reads need no API key. Gifts and address changes need a wallet signature.
                 </p>
               </CardContent>
             </Card>

@@ -372,7 +372,13 @@ console.log(data);`;
         parsedBody = bodyText?.trim() ? JSON.parse(bodyText) : {};
         const missingBody = (endpoint.requiredBodyFields || []).filter((field) => {
           const value = parsedBody?.[field];
-          return typeof value !== "string" || value.trim() === "";
+          if (typeof value === "string") return value.trim() === "";
+          if (value && typeof value === "object") {
+            return Object.values(value).some(
+              (part) => typeof part !== "string" || part.trim() === ""
+            );
+          }
+          return true;
         });
         if (missingBody.length > 0) {
           throw new Error(`Missing required body field(s): ${missingBody.join(", ")}`);
@@ -660,7 +666,7 @@ console.log(data);`;
                     <AlertTriangle className="h-4 w-4 text-destructive" />
                     <AlertTitle>Mutating endpoint</AlertTitle>
                     <AlertDescription>
-                      This request may reserve or register a name. A confirmation prompt appears before sending.
+                      This request may reserve, register, gift, or retarget a name. A confirmation prompt appears before sending.
                     </AlertDescription>
                   </Alert>
                 )}

@@ -20,7 +20,7 @@ const apiDocsEndpoints = [
     method: "GET",
     path: "/resolve",
     description:
-      "Bidirectional resolution: name -> address or address -> name. Provide exactly one of name or address.",
+      "Bidirectional resolution: name -> resolution address and owner, or address -> a name that resolves to it. Provide exactly one of name or address.",
     params: [
       {
         name: "name",
@@ -38,7 +38,7 @@ const apiDocsEndpoints = [
       {
         label: "name -> address",
         request: `curl '${API_DOCS_BASE_URL}/resolve?name=logan.nock'`,
-        response: `{\n  "address": "8s29XUK8Do7QWt2MHfPdd1gDSta6db4c3bQrxP1YdJNfXpL3WPzTT5"\n}`,
+        response: `{\n  "address": "8s29XUK8Do7QWt2MHfPdd1gDSta6db4c3bQrxP1YdJNfXpL3WPzTT5",\n  "owner": "8s29XUK8Do7QWt2MHfPdd1gDSta6db4c3bQrxP1YdJNfXpL3WPzTT5"\n}`,
         status: 200,
       },
       {
@@ -60,7 +60,7 @@ const apiDocsEndpoints = [
     method: "GET",
     path: "/search",
     description:
-      "Check availability and status for a name, or list all registrations for an address.",
+      "Check availability and status for a name, or list names whose owner is an address. Registered results include the owner and the current resolution address.",
     params: [
       {
         name: "name",
@@ -72,20 +72,20 @@ const apiDocsEndpoints = [
         name: "address",
         type: "string",
         description:
-          "Wallet address - returns all pending and verified registrations for it.",
+          "Wallet address. Returns pending reservations and names whose owner is that address.",
       },
     ],
     examples: [
       {
         label: "Search a name",
         request: `curl '${API_DOCS_BASE_URL}/search?name=logan.nock'`,
-        response: `{\n  "name": "logan.nock",\n  "price": 500,\n  "status": "registered",\n  "owner": "8s29XU...TT5",\n  "registeredAt": 1730000000000\n}`,
+        response: `{\n  "name": "logan.nock",\n  "price": 500,\n  "status": "registered",\n  "owner": "8s29XU...TT5",\n  "address": "8s29XU...TT5",\n  "registeredAt": 1730000000000\n}`,
         status: 200,
       },
       {
         label: "Search by address",
         request: `curl '${API_DOCS_BASE_URL}/search?address=8s29XUK8Do7QWt2MHfPdd1gDSta6db4c3bQrxP1YdJNfXpL3WPzTT5'`,
-        response: `{\n  "address": "8s29XU...TT5",\n  "pending": [\n    { "address": "...", "name": "soon.nock", "status": "pending", "timestamp": 1730000000000 }\n  ],\n  "verified": [\n    {\n      "address": "...",\n      "name": "logan.nock",\n      "status": "registered",\n      "timestamp": 1730000000000,\n      "date": "2026-01-01T00:00:00.000Z",\n      "txHash": "..."\n    }\n  ]\n}`,
+        response: `{\n  "address": "8s29XU...TT5",\n  "pending": [\n    { "address": "...", "name": "soon.nock", "status": "pending", "timestamp": 1730000000000 }\n  ],\n  "verified": [\n    {\n      "address": "...",\n      "owner": "...",\n      "resolved": "...",\n      "name": "logan.nock",\n      "status": "registered",\n      "timestamp": 1730000000000,\n      "date": "2026-01-01T00:00:00.000Z",\n      "txHash": "..."\n    }\n  ]\n}`,
         status: 200,
       },
     ],
@@ -115,7 +115,7 @@ const apiDocsEndpoints = [
       {
         label: "Request",
         request: `curl '${API_DOCS_BASE_URL}/verified'`,
-        response: `[\n  {\n    "address": "8s29XU...TT5",\n    "name": "logan.nock",\n    "status": "registered",\n    "timestamp": 1730000000000,\n    "date": "2026-01-01T00:00:00.000Z",\n    "txHash": "..."\n  }\n]`,
+        response: `[\n  {\n    "address": "8s29XU...TT5",\n    "owner": "8s29XU...TT5",\n    "resolved": "8s29XU...TT5",\n    "name": "logan.nock",\n    "status": "registered",\n    "timestamp": 1730000000000,\n    "date": "2026-01-01T00:00:00.000Z",\n    "txHash": "..."\n  }\n]`,
         status: 200,
       },
     ],
@@ -190,6 +190,118 @@ const apiDocsEndpoints = [
       },
     ],
   },
+  {
+    id: "gift",
+    method: "POST",
+    path: "/gift",
+    description:
+      "Gift an unregistered name. Only the treasury can gift. Sign {\"address\",\"kind\":\"gift\",\"name\",\"nonce\"} with the treasury key. No payment is required.",
+    body: [
+      {
+        name: "name",
+        type: "string",
+        required: true,
+        description: "Lowercase alphanumeric label ending in .nock.",
+      },
+      {
+        name: "address",
+        type: "string",
+        required: true,
+        description: "Recipient address. The gift sets both owner and resolution to this address.",
+      },
+      {
+        name: "publicKey",
+        type: "string",
+        required: true,
+        description: "Treasury Cheetah public key, hex or base58. It must hash to the treasury address.",
+      },
+      {
+        name: "signature",
+        type: "object",
+        required: true,
+        description: "Cheetah signature { c, s } over the canonical gift payload.",
+      },
+      {
+        name: "nonce",
+        type: "string",
+        required: true,
+        description: "One-time nonce included in the signed payload.",
+      },
+    ],
+    examples: [
+      {
+        label: "Request",
+        request: `curl -X POST '${API_DOCS_BASE_URL}/gift' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"name":"logan.nock","address":"8s29XU...TT5","publicKey":"...","signature":{"c":"...","s":"..."},"nonce":"..."}'`,
+        response: `{\n  "name": "logan.nock",\n  "owner": "8s29XU...TT5",\n  "address": "8s29XU...TT5",\n  "status": "registered"\n}`,
+        status: 200,
+      },
+      {
+        label: "Not the treasury",
+        request: "# public key does not hash to the treasury",
+        response: `{\n  "error": "public key is not the treasury"\n}`,
+        status: 400,
+      },
+    ],
+  },
+  {
+    id: "set-address",
+    method: "POST",
+    path: "/set-address",
+    description:
+      "Change the resolution address of a name. Only the current owner can do this. Ownership stays with the original owner. Sign {\"address\",\"kind\":\"set-address\",\"name\",\"nonce\"} with the owner key.",
+    body: [
+      {
+        name: "name",
+        type: "string",
+        required: true,
+        description: "The registered .nock name.",
+      },
+      {
+        name: "address",
+        type: "string",
+        required: true,
+        description: "New resolution address.",
+      },
+      {
+        name: "owner",
+        type: "string",
+        required: true,
+        description: "Current owner address.",
+      },
+      {
+        name: "publicKey",
+        type: "string",
+        required: true,
+        description: "Owner Cheetah public key, hex or base58. It must hash to the current owner.",
+      },
+      {
+        name: "signature",
+        type: "object",
+        required: true,
+        description: "Cheetah signature { c, s } over the canonical set-address payload.",
+      },
+      {
+        name: "nonce",
+        type: "string",
+        required: true,
+        description: "One-time nonce included in the signed payload.",
+      },
+    ],
+    examples: [
+      {
+        label: "Request",
+        request: `curl -X POST '${API_DOCS_BASE_URL}/set-address' \\\n  -H 'Content-Type: application/json' \\\n  -d '{"name":"logan.nock","address":"...","owner":"8s29XU...TT5","publicKey":"...","signature":{"c":"...","s":"..."},"nonce":"..."}'`,
+        response: `{\n  "name": "logan.nock",\n  "owner": "8s29XU...TT5",\n  "address": "..."\n}`,
+        status: 200,
+      },
+      {
+        label: "Not the owner",
+        request: "# caller is not the current owner",
+        response: `{\n  "error": "caller is not the owner"\n}`,
+        status: 409,
+      },
+    ],
+  },
 ];
 
 const apiDocsQuickstartSnippets = {
@@ -226,7 +338,7 @@ const playgroundEndpointGroups = [
         id: "resolve",
         method: "GET",
         path: "/resolve",
-        summary: "Resolve name or address.",
+        summary: "Resolve a name to its address and owner, or an address to a name.",
         query: [
           { name: "name", required: false, placeholder: "logan.nock" },
           { name: "address", required: false, placeholder: "8s29XU..." },
@@ -236,7 +348,7 @@ const playgroundEndpointGroups = [
         id: "search",
         method: "GET",
         path: "/search",
-        summary: "Search availability or ownership.",
+        summary: "Search availability, owner, and resolution address.",
         query: [
           { name: "name", required: false, placeholder: "logan" },
           { name: "address", required: false, placeholder: "8s29XU..." },
@@ -259,6 +371,44 @@ const playgroundEndpointGroups = [
         dangerous: true,
         bodyTemplate: { address: "", name: "" },
         requiredBodyFields: ["address", "name"],
+      },
+      {
+        id: "gift",
+        method: "POST",
+        path: "/gift",
+        summary: "Gift a free name. Treasury signature required.",
+        dangerous: true,
+        bodyTemplate: {
+          name: "",
+          address: "",
+          publicKey: "",
+          signature: { c: "", s: "" },
+          nonce: "",
+        },
+        requiredBodyFields: ["name", "address", "publicKey", "signature", "nonce"],
+      },
+      {
+        id: "set-address",
+        method: "POST",
+        path: "/set-address",
+        summary: "Change a name's resolution address. Owner signature required.",
+        dangerous: true,
+        bodyTemplate: {
+          name: "",
+          address: "",
+          owner: "",
+          publicKey: "",
+          signature: { c: "", s: "" },
+          nonce: "",
+        },
+        requiredBodyFields: [
+          "name",
+          "address",
+          "owner",
+          "publicKey",
+          "signature",
+          "nonce",
+        ],
       },
     ],
   },
