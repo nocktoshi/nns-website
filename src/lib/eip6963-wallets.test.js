@@ -51,6 +51,26 @@ describe("Nock Wallet EIP-6963 discovery", () => {
     });
   });
 
+  it("fails a pending wallet request when the popup closes", async () => {
+    const popup = { closed: false, focus: vi.fn(), postMessage: vi.fn() };
+    vi.spyOn(window, "open").mockReturnValue(popup);
+    announceNockWallet();
+    const provider = NockchainProvider.discoverProviders().find(
+      (item) => item?.info?.uuid === "6f1c2a40-9c3e-4b7a-8d2e-1a0b9c8d7e6f"
+    )?.provider;
+    const pending = provider.request({ method: "nock_connect" });
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        origin: "https://nockwallet.io",
+        data: { __roseBridge: 1, kind: "ready" },
+      })
+    );
+    await Promise.resolve();
+    popup.closed = true;
+    await expect(pending).rejects.toThrow(/window closed/);
+    window.open.mockRestore();
+  });
+
   it("announces Nock Wallet from this page without an extension", () => {
     announceNockWallet();
     const match = NockchainProvider.discoverProviders().find(

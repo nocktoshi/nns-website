@@ -33,7 +33,7 @@ export default function AddressForm({
       return;
     }
     setBusy(true);
-    setStatus("");
+    setStatus("Approve the request in Nock Wallet");
     try {
       const nonce = crypto.randomUUID();
       const message = signedPayload("set-address", nonce, domain.name, address);

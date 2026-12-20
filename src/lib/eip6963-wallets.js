@@ -38,12 +38,36 @@ function createBridgeProvider() {
     if (!waiter) return;
     clearTimeout(waiter.timer);
     pending.delete(data.id);
+    clearInterval(waiter.closer);
     if (data.ok) waiter.resolve(data.result);
     else waiter.reject(new Error(data.error || "Wallet rejected the request"));
   });
 
+  function rejectPending(message) {
+    for (const waiter of pending.values()) {
+      clearTimeout(waiter.timer);
+      clearInterval(waiter.closer);
+      waiter.reject(new Error(message));
+    }
+    pending.clear();
+  }
+
+  function watchPopup(target) {
+    const closer = setInterval(() => {
+      if (target && target.closed !== true) return;
+      clearInterval(closer);
+      popup = null;
+      rejectPending("Nock Wallet window closed");
+    }, 300);
+    return closer;
+  }
+
   function ensurePopup() {
-    if (popup && popup.closed !== true) return Promise.resolve(popup);
+    if (popup && popup.closed !== true) {
+      popup.focus?.();
+      return Promise.resolve(popup);
+    }
+    popup = null;
     return new Promise((resolve, reject) => {
       const opened = window.open(
         `${NOCK_WALLET_URL}/connect`,
@@ -56,6 +80,7 @@ function createBridgeProvider() {
         );
         return;
       }
+      opened.focus?.();
       const timer = setTimeout(() => {
         window.removeEventListener("message", onReady);
         reject(new Error("Nock Wallet did not respond. Is the popup blocked?"));
@@ -77,11 +102,19 @@ function createBridgeProvider() {
     return ensurePopup().then(
       (target) =>
         new Promise((resolve, reject) => {
+          target.focus?.();
           const timer = setTimeout(() => {
+            const waiter = pending.get(id);
             pending.delete(id);
-            reject(new Error(`Wallet request "${args.method}" timed out`));
+            if (waiter) clearInterval(waiter.closer);
+            reject(
+              new Error(
+                `Wallet request "${args.method}" timed out. Approve it in the Nock Wallet window.`
+              )
+            );
           }, args.timeout ?? REQUEST_TIMEOUT_MS);
-          pending.set(id, { resolve, reject, timer });
+          const closer = watchPopup(target);
+          pending.set(id, { resolve, reject, timer, closer });
           target.postMessage(
             {
               __roseBridge: 1,

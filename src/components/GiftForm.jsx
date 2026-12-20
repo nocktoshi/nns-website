@@ -36,7 +36,7 @@ export default function GiftForm({ account, provider, onGifted }) {
       return;
     }
     setBusy(true);
-    setStatus("");
+    setStatus("Approve the request in Nock Wallet");
     try {
       const nonce = crypto.randomUUID();
       const message = signedPayload("gift", nonce, giftedName, address);
