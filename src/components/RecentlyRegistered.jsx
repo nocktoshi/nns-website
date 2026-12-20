@@ -94,11 +94,12 @@ export default function RecentlyRegistered({
                   <div className="flex justify-between items-center">
                     <span className="text-muted-foreground">Owner</span>
                     <span
-                      className="font-mono truncate max-w-20"
+                      className="font-mono whitespace-nowrap"
                       title={registration.address || ""}
                     >
-                      {registration.address?.slice(0, 4)}...
-                      {registration.address?.slice(-4)}
+                      {registration.address
+                        ? `${registration.address.slice(0, 4)}...${registration.address.slice(-4)}`
+                        : ""}
                     </span>
                   </div>
 
