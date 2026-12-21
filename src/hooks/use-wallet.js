@@ -10,6 +10,12 @@ import * as wasm from '@nockchain/sdk/wasm';
 import { RPC_CHANGE_EVENT, RPC_STORAGE_KEY, readRpcUrl } from '@/lib/rpc';
 import { discoverNockWallet, waitForNockWallet, wrapInjectedProvider } from '@/lib/eip6963-wallets';
 import { withoutNullFields } from '@/lib/protobuf-fields';
+import {
+  nockchainTxToRawTx,
+  rawTxFromProtobuf,
+  rawTxToProtobuf,
+  rawTxV1ToNockchainTx,
+} from '@nockchain/rose-ts';
 
 const WASM_INIT_KEY = '__nockchain_wasm_init_promise__';
 const PROVIDER_KEY = '__nockchain_provider__';
@@ -100,10 +106,14 @@ async function getProviderOnce() {
   throw new Error('No wallet found. Please install Rose, Nock Wallet, or Iris.');
 }
 
+function irisApiVersion(nockchain) {
+  return typeof nockchain?.api === 'string' ? nockchain.api.trim() : '';
+}
+
 /**
  * Create a provider wrapper for legacy Iris that matches the NockchainProvider interface
  */
-function createIrisProviderWrapper(nockchain) {
+export function createIrisProviderWrapper(nockchain) {
   const eventListeners = new Map();
   let accounts = [];
 
@@ -130,9 +140,27 @@ function createIrisProviderWrapper(nockchain) {
       // Convert any wasm object (has `toProtobuf()`) before sending.
       const toProtobuf = (obj) =>
         obj && typeof obj.toProtobuf === 'function' ? obj.toProtobuf() : obj;
+      const rawTx = withoutNullFields(toProtobuf(params.rawTx));
+      const api = irisApiVersion(nockchain);
+
+      // Current Iris maps nock_signRawTx through wasm before the background
+      // worker initializes that wasm, which throws
+      // "Cannot read properties of undefined (reading 'rawTxFromProtobuf')".
+      // API 1 nock_signTx initializes wasm in the signing handler first.
+      if (api.startsWith('1')) {
+        const tx = rawTxV1ToNockchainTx(rawTxFromProtobuf(rawTx));
+        const signed = await this.request({
+          method: 'nock_signTx',
+          api,
+          params: { tx },
+        });
+        const signedTx = signed?.tx;
+        if (!signedTx) throw new Error('Iris did not return a signed transaction');
+        return rawTxToProtobuf(nockchainTxToRawTx(signedTx));
+      }
 
       const protobufParams = {
-        rawTx: withoutNullFields(toProtobuf(params.rawTx)),
+        rawTx,
         notes: (params.notes ?? []).map((note) => withoutNullFields(toProtobuf(note))),
         spendConditions: (params.spendConditions ?? []).map((sc) =>
           withoutNullFields(toProtobuf(sc))
