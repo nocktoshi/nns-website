@@ -13,6 +13,7 @@ import {
   spendConditionToProtobuf,
   txEngineSettingsV1BythosDefault,
 } from "@nockchain/rose-ts";
+import { withoutNullFields } from "@/lib/protobuf-fields";
 
 function noteAssets(note) {
   return BigInt(note.assets ?? 0);
@@ -115,10 +116,10 @@ export function buildRegistrationPayment({ notes, amountNicks, payer, recipient 
 
   return {
     txId: tx.id,
-    protobuf: rawTxToProtobuf(nockchainTxToRawTx(tx)),
-    inputNotes: selected.map((note) => noteToProtobuf(note)),
+    protobuf: withoutNullFields(rawTxToProtobuf(nockchainTxToRawTx(tx))),
+    inputNotes: selected.map((note) => withoutNullFields(noteToProtobuf(note))),
     spendConditions: selected.map(() =>
-      spendConditionToProtobuf(spendConditionNewPkh(pkhSingle(payer)))
+      withoutNullFields(spendConditionToProtobuf(spendConditionNewPkh(pkhSingle(payer))))
     ),
   };
 }

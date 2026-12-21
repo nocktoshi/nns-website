@@ -67,6 +67,13 @@ describe("buildRegistrationPayment", () => {
     expect(outputs).toContain(GIFT);
     expect(outputs.reduce((sum, n) => sum + n, 0n) + fee).toBe(600n * NICKS);
     expect(JSON.stringify(payment.protobuf)).not.toContain("memo");
+    const seeds = payment.protobuf.spends.flatMap(
+      (entry) => entry.spend.spend_kind.Witness.seeds
+    );
+    expect(seeds.length).toBeGreaterThan(0);
+    for (const seed of seeds) {
+      expect(seed).not.toHaveProperty("output_source");
+    }
   });
 
   it("charges about 3.7 NOCK when the payer is the treasury address", () => {

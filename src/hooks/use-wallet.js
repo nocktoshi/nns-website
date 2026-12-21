@@ -9,6 +9,7 @@ import { NockchainProvider } from '@nockchain/sdk';
 import * as wasm from '@nockchain/sdk/wasm';
 import { RPC_CHANGE_EVENT, RPC_STORAGE_KEY, readRpcUrl } from '@/lib/rpc';
 import { discoverNockWallet, waitForNockWallet, wrapInjectedProvider } from '@/lib/eip6963-wallets';
+import { withoutNullFields } from '@/lib/protobuf-fields';
 
 const WASM_INIT_KEY = '__nockchain_wasm_init_promise__';
 const PROVIDER_KEY = '__nockchain_provider__';
@@ -131,9 +132,11 @@ function createIrisProviderWrapper(nockchain) {
         obj && typeof obj.toProtobuf === 'function' ? obj.toProtobuf() : obj;
 
       const protobufParams = {
-        rawTx: toProtobuf(params.rawTx),
-        notes: (params.notes ?? []).map(toProtobuf),
-        spendConditions: (params.spendConditions ?? []).map(toProtobuf),
+        rawTx: withoutNullFields(toProtobuf(params.rawTx)),
+        notes: (params.notes ?? []).map((note) => withoutNullFields(toProtobuf(note))),
+        spendConditions: (params.spendConditions ?? []).map((sc) =>
+          withoutNullFields(toProtobuf(sc))
+        ),
       };
 
       return this.request({
