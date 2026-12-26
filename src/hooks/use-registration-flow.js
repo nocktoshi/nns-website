@@ -22,6 +22,17 @@ const STATUSES = {
   failed: "failed",
 };
 
+function paymentWaitingMessage(error) {
+  const message = error?.response?.data?.error;
+  if (message === "payment is not in a block") {
+    return "Payment received. Waiting for the transaction to enter a block.";
+  }
+  if (message === "payment is not final") {
+    return "Payment is in a block. Waiting for confirmations before the name can register.";
+  }
+  return null;
+}
+
 export function useRegistrationFlow({ provider, rpcClient }) {
   const [status, setStatus] = useState(STATUSES.idle);
   const [statusText, setStatusText] = useState("");
@@ -76,6 +87,12 @@ export function useRegistrationFlow({ provider, rpcClient }) {
         if (registration.txHash) setTransactionHash(registration.txHash);
         return { ok: true, registration };
       } catch (error) {
+        const waiting = paymentWaitingMessage(error);
+        if (waiting) {
+          setStatus(STATUSES.pending);
+          setStatusText(waiting);
+          return { ok: true, pending: true };
+        }
         setStatus(STATUSES.failed);
         setStatusText(
           "Error verifying payment: " +

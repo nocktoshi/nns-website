@@ -550,6 +550,34 @@ describe("useRegistrationFlow.verifyPayment", () => {
     expect(result.current.transactionHash).toBeUndefined();
   });
 
+  it("stays pending when the payment is not in a block yet", async () => {
+    mockPostVerify.mockRejectedValue({
+      response: { status: 409, data: { error: "payment is not in a block" } },
+    });
+    const { result } = renderFlow();
+
+    const ret = await act(() =>
+      result.current.verifyPayment(GOOD_NAME, ADDRESS)
+    );
+    expect(ret).toEqual({ ok: true, pending: true });
+    expect(result.current.status).toBe("pending");
+    expect(result.current.statusText).toContain("enter a block");
+  });
+
+  it("stays pending when the payment is not buried yet", async () => {
+    mockPostVerify.mockRejectedValue({
+      response: { status: 409, data: { error: "payment is not final" } },
+    });
+    const { result } = renderFlow();
+
+    const ret = await act(() =>
+      result.current.verifyPayment(GOOD_NAME, ADDRESS)
+    );
+    expect(ret).toEqual({ ok: true, pending: true });
+    expect(result.current.status).toBe("pending");
+    expect(result.current.statusText).toContain("Waiting for confirmations");
+  });
+
   it("surfaces postVerify errors as failed status", async () => {
     mockPostVerify.mockRejectedValue({
       response: { data: { error: "verify boom" } },

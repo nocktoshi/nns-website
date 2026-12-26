@@ -45,6 +45,9 @@ export default function RegistrationModal({
     domain.status ?? (domain.isAvailable ? "available" : "registered");
   const isPending = status === "pending";
   const pendingOwner = isPending ? domain.owner : null;
+  const waitingForBurial = transactionStatus === "pending";
+  const showVerify = isPending || waitingForBurial;
+  const verifyAddress = pendingOwner ?? account ?? null;
   const showWalletConnect = !account;
 
   const isConfirmDisabled =
@@ -189,17 +192,17 @@ export default function RegistrationModal({
 
         {/* Actions */}
         <div className="flex gap-3">
-          {status === "pending" ? (
+          {showVerify ? (
             <Button
               variant="outline"
               className="flex-1"
               onClick={async () =>
-                await onVerify?.(domain.name, pendingOwner ?? null)
+                await onVerify?.(domain.name, verifyAddress)
               }
               disabled={
                 !isRoseReady ||
                 isProcessing ||
-                !pendingOwner ||
+                !verifyAddress ||
                 !onVerify
               }
               data-testid="button-verify-payment"

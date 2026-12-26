@@ -188,6 +188,12 @@ const apiDocsEndpoints = [
         response: `{\n  "error": "Payment not found"\n}`,
         status: 400,
       },
+      {
+        label: "Payment not buried yet",
+        request: "# payment is on chain, but fewer than 10 blocks have buried it",
+        response: `{\n  "error": "payment is not final"\n}`,
+        status: 409,
+      },
     ],
   },
   {
