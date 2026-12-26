@@ -7,10 +7,12 @@ The human-readable naming layer for Nockchain. Register, resolve, and manage
 
 ## Stack
 
-- React 19 + Vite 7
+- React 19 + Vite 8
 - Tailwind CSS 4 with a custom navy / orange / teal neon palette
 - Cloudflare Workers (static asset serving via Wrangler)
-- `@nockchain/sdk` + Rose wallet for on-chain payments
+- `@nockchain/rose-ts` for notes, transactions, and gRPC-web
+- Rose, Nock Wallet, and Iris for on-chain payments
+- Default Nockchain RPC at `https://rpc.nockchain.net`
 - Public resolver API at `https://api.nns.id`
 
 ## Develop

@@ -4,7 +4,7 @@ import {
   rawTxToProtobuf,
   rawTxV1ToNockchainTx,
 } from "@nockchain/rose-ts";
-import { NockchainProvider } from "@nockchain/sdk";
+import { discoverProviders } from "@/lib/eip6963";
 
 export const NOCK_WALLET_URL = "https://nockwallet.io";
 export const NOCK_WALLET_RDNS = "io.nockwallet";
@@ -162,7 +162,7 @@ export function announceNockWallet() {
 
 export function discoverNockWallet() {
   if (typeof window === "undefined") return null;
-  const announced = NockchainProvider.discoverProviders();
+  const announced = discoverProviders();
   const detail = announced.find((item) => item?.info?.rdns === NOCK_WALLET_RDNS);
   return detail?.provider ?? null;
 }

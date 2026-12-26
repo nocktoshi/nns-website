@@ -1,7 +1,12 @@
 import { useState, useCallback } from "react";
 import { PAYMENT_ADDRESS, getFee } from "@/common";
 import { postRegister, postVerify } from "@/api";
-import { Pkh, SpendCondition, Note } from "@nockchain/rose-wasm";
+import {
+  noteFromProtobuf,
+  pkhSingle,
+  spendConditionFirstName,
+  spendConditionNewPkh,
+} from "@nockchain/rose-ts";
 import { buildRegistrationPayment, txIdOfSigned } from "@/lib/registration-payment";
 
 const STATUSES = {
@@ -139,15 +144,13 @@ export function useRegistrationFlow({ provider, rpcClient }) {
 
           // Fetch balance
           let balance;
-          let spendCondition;
           setStatus(STATUSES.building);
           setStatusText("Fetching wallet balance...");
           try {
-            // Note: `SpendCondition.newPkh` consumes the passed `Pkh` (moves it),
-            // so don't reuse the same `Pkh` instance across calls.
-            spendCondition = SpendCondition.newPkh(Pkh.single(address));
-            const firstName = spendCondition.firstName();
-            balance = await rpcClient.getBalanceByFirstName(firstName.value);
+            const firstName = spendConditionFirstName(
+              spendConditionNewPkh(pkhSingle(address))
+            );
+            balance = await rpcClient.getBalanceByFirstName(firstName);
 
             if (!balance?.notes?.length) {
               setStatus(STATUSES.failed);
@@ -164,7 +167,7 @@ export function useRegistrationFlow({ provider, rpcClient }) {
           // treasury payment: current chain fee, no memo, and only the notes
           // required to cover the price.
           const amount = BigInt(fee) * 65536n; // price in nicks (1 NOCK = 2^16 nicks)
-          const decoded = balance.notes.map((n) => Note.fromProtobuf(n.note));
+          const decoded = balance.notes.map((n) => noteFromProtobuf(n.note));
           const totalAssets = decoded.reduce(
             (sum, n) => sum + BigInt(n.assets ?? 0),
             0n

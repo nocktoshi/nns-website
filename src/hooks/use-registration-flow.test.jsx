@@ -1,5 +1,6 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { hashU64, noteToProtobuf } from "@nockchain/rose-ts";
 import { useRegistrationFlow } from "./use-registration-flow";
 import { PAYMENT_ADDRESS } from "@/common";
 
@@ -24,42 +25,23 @@ vi.mock("@/api", () => ({
   postVerify: (...args) => mockPostVerify(...args),
 }));
 
-function buildWasmMock() {
+function protoNote(assets) {
   return {
-    Pkh: {
-      single: (addr) => ({ value: addr }),
-    },
-    SpendCondition: {
-      newPkh: (pkh) => ({
-        value: `sc-${pkh.value}`,
-        firstName: () => ({ value: pkh.value }),
-      }),
-    },
-    Note: {
-      // The hook calls `Note.fromProtobuf(n.note)` then reads `.assets` on the
-      // result. We let callers influence the asset amount by passing an
-      // `{ assets }` object as the protobuf payload; otherwise default to a
-      // comfortably-funded 10,000 NOCK note (> 5000 NOCK gift for a 4-char
-      // .nock name like "good.nock").
-      fromProtobuf: (note) => ({
-        value: note,
-        assets:
-          note && typeof note === "object" && "assets" in note
-            ? note.assets
-            : BigInt(10_000) * BigInt(65536),
-      }),
-    },
+    note: noteToProtobuf({
+      version: 1,
+      origin_page: 0,
+      name: { first: hashU64(1n), last: hashU64(2n) },
+      note_data: [],
+      assets: String(assets),
+    }),
   };
 }
-
-// The hook imports these directly; mock them so tests don't try to load real WASM.
-vi.mock("@nockchain/rose-wasm", () => buildWasmMock());
 
 // ---------------------------------------------------------------------------
 // Shared fixtures
 // ---------------------------------------------------------------------------
 
-const ADDRESS = "addr123";
+const ADDRESS = PAYMENT_ADDRESS;
 const GOOD_NAME = "good.nock"; // 4-char local part → 5000 NOCK gift
 const NICKS_PER_NOCK = 65536n;
 
@@ -72,11 +54,7 @@ function makeProvider() {
 function makeRpcClient({ notes, sendResult = { ok: true } } = {}) {
   return {
     getBalanceByFirstName: vi.fn(async () => ({
-      notes:
-        notes ??
-        [
-          { note: "note" }, // default funded note (via Note mock default)
-        ],
+      notes: notes ?? [protoNote(10_000n * NICKS_PER_NOCK)],
     })),
     sendTransaction: vi.fn(async () => sendResult),
   };
@@ -300,7 +278,7 @@ describe("useRegistrationFlow.registerDomain — wallet / balance handling", () 
     // should trip the `totalAssets <= amount` guard.
     const giftNicks = 5000n * NICKS_PER_NOCK;
     const rpcClient = makeRpcClient({
-      notes: [{ note: { assets: giftNicks } }],
+      notes: [protoNote(giftNicks)],
     });
     const { result } = renderFlow({ rpcClient });
 
@@ -313,7 +291,7 @@ describe("useRegistrationFlow.registerDomain — wallet / balance handling", () 
     const tightNicks = 5001n * NICKS_PER_NOCK;
     const provider = makeProvider();
     const rpcClient = makeRpcClient({
-      notes: [{ note: { assets: tightNicks } }],
+      notes: [protoNote(tightNicks)],
     });
     const { result } = renderFlow({ provider, rpcClient });
 

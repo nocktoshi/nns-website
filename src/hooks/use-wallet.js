@@ -1,13 +1,13 @@
 /**
- * Universal wallet hook that supports both Rose and legacy Iris wallets
- * - Prefers Rose wallet (modern, uses EIP-6963)
- * - Falls back to Iris wallet (legacy, uses window.nockchain)
+ * Universal wallet hook that supports Rose, Nock Wallet, and legacy Iris
+ * - Prefers Rose wallet (EIP-6963)
+ * - Falls back to Iris wallet (window.nockchain)
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { NockchainProvider } from '@nockchain/sdk';
-import * as wasm from '@nockchain/sdk/wasm';
 import { RPC_CHANGE_EVENT, RPC_STORAGE_KEY, readRpcUrl } from '@/lib/rpc';
+import { createNockRpcClient } from '@/lib/nock-rpc';
+import { RoseWalletProvider } from '@/lib/rose-provider';
 import { discoverNockWallet, waitForNockWallet, wrapInjectedProvider } from '@/lib/eip6963-wallets';
 import { withoutNullFields } from '@/lib/protobuf-fields';
 import {
@@ -17,32 +17,8 @@ import {
   rawTxV1ToNockchainTx,
 } from '@nockchain/rose-ts';
 
-const WASM_INIT_KEY = '__nockchain_wasm_init_promise__';
 const PROVIDER_KEY = '__nockchain_provider__';
 const WALLET_TYPE_KEY = '__nockchain_wallet_type__';
-
-function ensureWasmInitializedOnce() {
-  const g = globalThis;
-  const existing = g[WASM_INIT_KEY];
-  if (existing && existing instanceof Promise) {
-    return existing.catch((err) => {
-      if (g[WASM_INIT_KEY] === existing) {
-        delete g[WASM_INIT_KEY];
-      }
-      throw err;
-    });
-  }
-
-  const p = wasm.default().catch((err) => {
-    if (g[WASM_INIT_KEY] === p) {
-      delete g[WASM_INIT_KEY];
-    }
-    throw err;
-  });
-
-  g[WASM_INIT_KEY] = p;
-  return p;
-}
 
 /**
  * Detect which wallet is available (synchronous check)
@@ -50,8 +26,7 @@ function ensureWasmInitializedOnce() {
 function detectWalletType() {
   if (typeof window === 'undefined') return null;
 
-  // Check for Rose using EIP-6963 (synchronous)
-  if (NockchainProvider.isInstalled()) {
+  if (RoseWalletProvider.isInstalled()) {
     return 'rose';
   }
 
@@ -70,19 +45,16 @@ function detectWalletType() {
 async function getProviderOnce() {
   const g = globalThis;
   const existing = g[PROVIDER_KEY];
-  
-  // Check if we already have a cached provider (Rose or Iris wrapper)
+
   if (existing) {
-    // Rose provider
-    if (existing instanceof NockchainProvider) return existing;
+    if (existing instanceof RoseWalletProvider) return existing;
     if (existing._isIrisWrapper) return existing;
     if (existing._isNockWallet) return existing;
   }
 
-  // Check for Rose wallet first (preferred) - quick EIP-6963 check
-  const roseFound = await NockchainProvider.waitForInstallation(500);
+  const roseFound = await RoseWalletProvider.waitForInstallation(500);
   if (roseFound) {
-    const provider = new NockchainProvider();
+    const provider = new RoseWalletProvider();
     g[PROVIDER_KEY] = provider;
     g[WALLET_TYPE_KEY] = 'rose';
     return provider;
@@ -111,33 +83,30 @@ function irisApiVersion(nockchain) {
 }
 
 /**
- * Create a provider wrapper for legacy Iris that matches the NockchainProvider interface
+ * Create a provider wrapper for legacy Iris that matches the Rose provider interface
  */
 export function createIrisProviderWrapper(nockchain) {
   const eventListeners = new Map();
   let accounts = [];
 
   const wrapper = {
-    // Marker to identify this as an Iris wrapper for caching
     _isIrisWrapper: true,
     _nockchain: nockchain,
-    
+
     get accounts() { return [...accounts]; },
     get isConnected() { return accounts.length > 0; },
-    
+
     async connect() {
       const result = await nockchain.request({ method: 'nock_connect' });
       accounts = result.pkh ? [result.pkh] : [];
       return result;
     },
-    
+
     async request(args) {
       return nockchain.request(args);
     },
-    
+
     async signRawTx(params) {
-      // Iris expects protobuf JS objects, not wasm-bindgen objects.
-      // Convert any wasm object (has `toProtobuf()`) before sending.
       const toProtobuf = (obj) =>
         obj && typeof obj.toProtobuf === 'function' ? obj.toProtobuf() : obj;
       const rawTx = withoutNullFields(toProtobuf(params.rawTx));
@@ -179,31 +148,29 @@ export function createIrisProviderWrapper(nockchain) {
         params: [message],
       });
     },
-    
+
     on(event, listener) {
       if (!eventListeners.has(event)) {
         eventListeners.set(event, new Set());
       }
       eventListeners.get(event).add(listener);
-      
-      // Also register on the underlying nockchain if it supports events
+
       if (nockchain.on) {
         nockchain.on(event, listener);
       }
     },
-    
+
     off(event, listener) {
       const listeners = eventListeners.get(event);
       if (listeners) {
         listeners.delete(listener);
       }
-      
-      // Also unregister from underlying nockchain
+
       if (nockchain.off) {
         nockchain.off(event, listener);
       }
     },
-    
+
     dispose() {
       eventListeners.clear();
     },
@@ -244,25 +211,19 @@ export function useWallet({ rpcUrl } = {}) {
       setError(null);
 
       try {
-        // First do a quick synchronous check for wallet type
         const detectedType = detectWalletType();
         if (!cancelled) setWalletType(detectedType);
 
-        const [, provider] = await Promise.all([
-          ensureWasmInitializedOnce(),
-          getProviderOnce(),
-        ]);
+        const provider = await getProviderOnce();
 
         if (cancelled) return;
 
-        // Update wallet type from the async detection
         const g = globalThis;
         const asyncType = g[WALLET_TYPE_KEY] || detectedType;
         setWalletType(asyncType);
 
         setProvider(provider);
-        const GrpcClientCtor = wasm.GrpcClient;
-        setRpcClient(GrpcClientCtor ? new GrpcClientCtor(options.rpcUrl) : null);
+        setRpcClient(createNockRpcClient(options.rpcUrl));
         setStatus('ready');
       } catch (err) {
         if (cancelled) return;
@@ -279,11 +240,9 @@ export function useWallet({ rpcUrl } = {}) {
   return {
     provider,
     rpcClient,
-    wasm,
     status,
     error,
     walletType,
     isReady: status === 'ready',
   };
 }
-

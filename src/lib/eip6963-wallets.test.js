@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { NockchainProvider } from "@nockchain/sdk";
+import { discoverProviders } from "./eip6963";
 import { announceNockWallet, discoverNockWallet, wrapInjectedProvider, NOCK_WALLET_RDNS } from "./eip6963-wallets";
 
 describe("Nock Wallet EIP-6963 discovery", () => {
@@ -55,7 +55,7 @@ describe("Nock Wallet EIP-6963 discovery", () => {
     const popup = { closed: false, focus: vi.fn(), postMessage: vi.fn() };
     vi.spyOn(window, "open").mockReturnValue(popup);
     announceNockWallet();
-    const provider = NockchainProvider.discoverProviders().find(
+    const provider = discoverProviders().find(
       (item) => item?.info?.uuid === "6f1c2a40-9c3e-4b7a-8d2e-1a0b9c8d7e6f"
     )?.provider;
     const pending = provider.request({ method: "nock_connect" });
@@ -73,7 +73,7 @@ describe("Nock Wallet EIP-6963 discovery", () => {
 
   it("announces Nock Wallet from this page without an extension", () => {
     announceNockWallet();
-    const match = NockchainProvider.discoverProviders().find(
+    const match = discoverProviders().find(
       (item) => item?.info?.uuid === "6f1c2a40-9c3e-4b7a-8d2e-1a0b9c8d7e6f"
     );
     expect(match?.info?.rdns).toBe(NOCK_WALLET_RDNS);

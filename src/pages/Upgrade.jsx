@@ -12,17 +12,19 @@ import { Input } from "@/components/ui/input";
 
 import { useWallet } from "@/hooks/use-wallet";
 import {
-  Digest,
-  Note,
-  Pkh,
-  SpendCondition,
-  TxBuilder,
   hashPublicKey,
-} from "@nockchain/rose-wasm";
+  noteFromProtobuf,
+  noteHash,
+  noteToProtobuf,
+  spendConditionNewPkh,
+  spendConditionToProtobuf,
+  pkhSingle,
+} from "@nockchain/rose-ts";
+import { RoseWalletProvider } from "@/lib/rose-provider";
+import { buildV0MigrationTx } from "@/lib/v0-migrate";
 
-const FEE_PER_WORD = 32768n; // 0.5 NOCK per word (matches existing site usage)
 const NOCK_TO_NICKS = 65536;
-const DUST_THRESHOLD_NICKS = FEE_PER_WORD * 2n; // 2x fee per word as dust threshold
+const DUST_THRESHOLD_NICKS = 32768n * 2n; // 2x the old fee-per-word as dust threshold
 
 const MIGRATE_V0_GET_STATUS = "nock_migrateV0GetStatus";
 const MIGRATE_V0_SIGN_RAW_TX = "nock_migrateV0SignRawTx";
@@ -115,20 +117,12 @@ export default function Upgrade() {
       return;
     }
 
-    // Check for Rose (new SDK) using EIP-6963
-    if (typeof window !== 'undefined') {
-      // Import dynamically to avoid build issues
-      import("@nockchain/sdk").then(({ NockchainProvider }) => {
-        if (NockchainProvider.isInstalled()) {
-          setWalletType('rose');
-        } else {
-          // Assume Iris if provider exists but Rose not detected
-          setWalletType('iris');
-        }
-      }).catch(() => {
-        // Fallback if SDK import fails
-        setWalletType('iris');
-      });
+    if (RoseWalletProvider.isInstalled()) {
+      setWalletType("rose");
+    } else if (provider._isNockWallet) {
+      setWalletType("nock");
+    } else {
+      setWalletType("iris");
     }
   }, [provider]);
 
@@ -138,49 +132,29 @@ export default function Upgrade() {
 
     for (let entryIndex = 0; entryIndex < entries.length; entryIndex++) {
       const e = entries[entryIndex];
-      const note = Note.fromProtobuf(e.note);
-      let digest = null;
-      let name = null;
-      try {
-        const assets = typeof note.assets === "bigint" ? note.assets : BigInt(note.assets);
-        const originPage = typeof note.originPage === "bigint" ? note.originPage : BigInt(note.originPage);
-        digest = note.hash();
-        const entryKey = digest.value;
-        name = note.name;
-        const isDust = assets <= DUST_THRESHOLD_NICKS;
-        const row = {
-          entryIndex,
-          entryKey,
-          nameFirst: name.first,
-          nameLast: name.last,
-          originPage: originPage.toString(),
-          assetsNicks: assets,
-          assetsNicksStr: assets.toString(),
-          assetsNock: formatNockApprox(assets),
-          isDust,
-        };
+      const note = noteFromProtobuf(e.note);
+      const assets = BigInt(note.assets);
+      const originPage = "inner" in note ? note.inner.origin_page : note.origin_page;
+      const entryKey = noteHash(note);
+      const isDust = assets <= DUST_THRESHOLD_NICKS;
+      const row = {
+        entryIndex,
+        entryKey,
+        nameFirst: note.name.first,
+        nameLast: note.name.last,
+        originPage: String(originPage),
+        assetsNicks: assets,
+        assetsNicksStr: assets.toString(),
+        assetsNock: formatNockApprox(assets),
+        isDust,
+      };
 
-        // Skip dust notes.
-        if (isDust && !includeDust) {
-          skipped.push({ ...row, reason: `Dust (≤ ${DUST_THRESHOLD_NICKS.toString()} nicks)` });
-          continue;
-        }
-
-        included.push(row);
-      } finally {
-        // Prevent WASM leaks if anything throws between allocation and manual cleanup.
-        try {
-          name?.free?.();
-        } catch {
-          // ignore
-        }
-        try {
-          digest?.free?.();
-        } catch {
-          // ignore
-        }
-        note.free();
+      if (isDust && !includeDust) {
+        skipped.push({ ...row, reason: `Dust (≤ ${DUST_THRESHOLD_NICKS.toString()} nicks)` });
+        continue;
       }
+
+      included.push(row);
     }
 
     const sum = (arr) =>
@@ -262,7 +236,6 @@ export default function Upgrade() {
         return;
       }
 
-      // derive locally via wasm.
       const derived = (() => {
         const manual = v0Address.trim();
         if (!manual) {
@@ -287,18 +260,8 @@ export default function Upgrade() {
 
         if (noteCount > 0) {
           const totalNicks = balance.notes.reduce((acc, e) => {
-            const n = Note.fromProtobuf(e.note);
-            try {
-              const v = BigInt(n.assets);
-              return acc + v;
-            } finally {
-              // Ensure WASM resources are always released, even if BigInt(...) throws.
-              try {
-                n.free();
-              } catch {
-                // never let cleanup mask the original error
-              }
-            }
+            const n = noteFromProtobuf(e.note);
+            return acc + BigInt(n.assets);
           }, 0n);
 
           found = {
@@ -334,63 +297,20 @@ export default function Upgrade() {
     setMigrateError(null);
     setTxId(null);
 
-    const notes = [];
-    const spendConditions = [];
-    let builder = null;
-    let recipientDigest = null;
-    let refundDigest = null;
-    let tx = null;
-    let rawTx = null;
-
-    const safeFree = (obj) => {
-      try {
-        // wasm-bindgen objects use `__wbg_ptr` for ownership. Some methods (e.g. `TxBuilder.simpleSpend`)
-        // consume objects via `__destroy_into_raw()`, which sets `__wbg_ptr = 0`. In that case, the object
-        // is already moved into WASM and must not be freed from JS.
-        if (obj && typeof obj.__wbg_ptr === "number" && obj.__wbg_ptr === 0) return;
-        obj?.free?.();
-      } catch {
-        // never let cleanup mask the original error
-      }
-    };
-
     try {
       const balance = await rpcClient.getBalanceByAddress(v0Found.addressB58);
       const entries = balance?.notes ?? [];
       if (!entries.length) throw new Error("No notes found at v0 address (already migrated?)");
 
-      // Build notes list from selected entries
+      const notes = [];
       const matchedSelectedKeys = new Set();
-      for (let entryIndex = 0; entryIndex < entries.length; entryIndex++) {
-        const e = entries[entryIndex];
-        let note = null;
-        let entryKey = null;
-        try {
-          note = Note.fromProtobuf(e.note);
-          let digest = null;
-          try {
-            digest = note.hash();
-            entryKey = digest.value;
-          } finally {
-            safeFree(digest);
-          }
-        } catch (err) {
-          safeFree(note);
-          throw err;
-        }
-
-        if (!selectedEntryKeys.has(entryKey)) {
-          safeFree(note);
-          continue;
-        }
+      for (const e of entries) {
+        const note = noteFromProtobuf(e.note);
+        const entryKey = noteHash(note);
+        if (!selectedEntryKeys.has(entryKey)) continue;
         matchedSelectedKeys.add(entryKey);
-        const assets = typeof note.assets === "bigint" ? note.assets : BigInt(note.assets);
-
-        if (!includeDust && assets <= DUST_THRESHOLD_NICKS) {
-          safeFree(note);
-          continue;
-        }
-
+        const assets = BigInt(note.assets);
+        if (!includeDust && assets <= DUST_THRESHOLD_NICKS) continue;
         notes.push(note);
       }
 
@@ -412,56 +332,22 @@ export default function Upgrade() {
         );
       }
 
-      // Simple approach: assume all v0 notes use PKH spend conditions (like registration flow)
-      // SpendCondition.newPkh consumes the Pkh, so create a fresh one per note.
-      // hashPublicKey returns a Digest object, extract .value for the string representation
-      const pkhValue = typeof v0Found.pkhDigest === 'string' 
-        ? v0Found.pkhDigest 
+      const pkhValue = typeof v0Found.pkhDigest === "string"
+        ? v0Found.pkhDigest
         : v0Found.pkhDigest?.value ?? v0Found.pkhDigest;
-      for (let i = 0; i < notes.length; i++) {
-        spendConditions.push(SpendCondition.newPkh(Pkh.single(pkhValue)));
-      }
-
-      builder = new TxBuilder(FEE_PER_WORD);
-      recipientDigest = new Digest(v1Pkh);
-      refundDigest = new Digest(v1Pkh);
-      console.log('v0Found:', v0Found);
-      console.log('pkhValue:', pkhValue);
-      console.log('notes count:', notes.length);
-      console.log('v1Pkh:', v1Pkh);
-      // NOTE: rose-rs TxBuilder rejects zero-gift simple spends (BuildError::ZeroGift),
-      // so we use a 1-nick gift. Since `recipientDigest` == `refundDigest` (both v1 PKH),
-      // the outputs effectively consolidate to v1 anyway (minus fees).
-      // NOTE: Use undefined (not null) for optional WASM params - null can cause
-      // "null pointer passed to rust" errors in wasm-bindgen.
-      builder.simpleSpend(
-        notes,
-        spendConditions,
-        recipientDigest,
-        1n,
-        undefined,
-        refundDigest,
-        false,
-        undefined
+      const spendCondition = spendConditionToProtobuf(
+        spendConditionNewPkh(pkhSingle(pkhValue))
       );
-
-      tx = builder.build();
-      rawTx = tx.toRawTx();
-      const rawTxProtobuf = rawTx.toProtobuf();
-
-      // Convert wasm objects to protobuf JS objects (where applicable)
-      const toProtobuf = (obj) =>
-        obj && typeof obj.toProtobuf === "function" ? obj.toProtobuf() : obj;
+      const payment = buildV0MigrationTx({ notes, destinationPkh: v1Pkh });
 
       const signedRawTx = await provider.request({
         method: MIGRATE_V0_SIGN_RAW_TX,
         params: [
           (() => {
-            // Newer Iris builds may not require a derivation label; keep it if we have one.
             const p = {
-              rawTx: rawTxProtobuf,
-              notes: notes.map(toProtobuf),
-              spendConditions: spendConditions.map(toProtobuf),
+              rawTx: payment.protobuf,
+              notes: notes.map((note) => noteToProtobuf(note)),
+              spendConditions: notes.map(() => spendCondition),
             };
             if (v0Found?.label && v0Found.label !== "manual") {
               p.derivation = v0Found.label;
@@ -473,34 +359,13 @@ export default function Upgrade() {
 
       await rpcClient.sendTransaction(signedRawTx);
 
-      // Try to surface tx id if present
-      try {
-        const maybeTx = TxBuilder.fromTx; // keep bundler from tree-shaking wasm too hard
-        void maybeTx;
-      } catch {
-        // ignore
-      }
-
       setMigrateStatus("done");
       setTxId("(submitted)");
     } catch (e) {
-      console.error('Migration error:', e);
-      console.error('Error type:', typeof e);
-      console.error('Error keys:', e ? Object.keys(e) : 'null');
-      console.error('Error JSON:', JSON.stringify(e, null, 2));
-      const msg = e?.message ?? e?.error ?? (typeof e === 'string' ? e : JSON.stringify(e));
+      console.error("Migration error:", e);
+      const msg = e?.message ?? e?.error ?? (typeof e === "string" ? e : JSON.stringify(e));
       setMigrateError(msg);
       setMigrateStatus("error");
-    } finally {
-      // Cleanup (always run: success *and* failure). Note: ordering matters a bit:
-      // free derived tx/rawTx before freeing builder, then free per-note objects.
-      safeFree(rawTx);
-      safeFree(tx);
-      safeFree(builder);
-      safeFree(refundDigest);
-      safeFree(recipientDigest);
-      for (const c of spendConditions) safeFree(c);
-      for (const n of notes) safeFree(n);
     }
   }, [canMigrate, provider, rpcClient, v0Found, v1Pkh, includeDust, selectedEntryKeys]);
 

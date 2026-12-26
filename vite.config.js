@@ -11,14 +11,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
-    assetsInclude: ["**/*.wasm"],
-    // Avoid Vite prebundling these deps: their wasm loader relies on
-    // `new URL('rose_wasm_bg.wasm', import.meta.url)` and prebundling can
-    // rewrite the URL to /node_modules/.vite/deps/... while not emitting
-    // the wasm asset (resulting in SPA fallback HTML + wrong MIME type).
-    optimizeDeps: {
-      exclude: ["@nockchain/rose-wasm", "@nockchain/sdk"],
-    },
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "src"),
@@ -43,14 +35,6 @@ export default defineConfig(() => {
           secure: true,
           rewrite: (p) => p.replace(/^\/__playground-api/, "") || "/",
         },
-      },
-      configureServer(server) {
-        server.middlewares.use((req, res, next) => {
-          if (req.url?.endsWith(".wasm")) {
-            res.setHeader("Content-Type", "application/wasm");
-          }
-          next();
-        });
       },
     },
   };
